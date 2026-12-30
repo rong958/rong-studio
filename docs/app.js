@@ -877,14 +877,22 @@
         toast("圖片生成成功！");
       } else {
         $("imgGenFeedback").textContent = res.message || "已準備好完整提示詞";
-        $("imgGenPreview").innerHTML = `<div style="padding:10px; text-align:left; font-size:11.5px; overflow-y:auto; max-height:100%;"><strong>已組合提示詞（可直接複製）：</strong><br/>${escapeHtml(state.lastGenPrompt)}</div>`;
-        toast("已組好完整生圖提示詞，可一鍵複製使用！");
+        $("imgGenPreview").innerHTML = `<div style="padding:10px; text-align:left; font-size:11.5px; overflow-y:auto; max-height:100%;"><strong>已自動複製提示詞（生完後回來按 Ctrl+V 直接貼圖）：</strong><br/>${escapeHtml(state.lastGenPrompt)}</div>`;
+        try {
+          await navigator.clipboard.writeText(state.lastGenPrompt);
+        } catch (_) {}
+        if (state.settings.image_engine === "flow") {
+          window.open("https://labs.google/fx/tools/flow", "_blank", "noopener");
+          toast("已自動複製提示詞並為你開啟 Google Flow！生完右鍵複製圖片回來按 Ctrl+V 即可！");
+        } else {
+          toast("已自動複製提示詞！生完後回來直接按 Ctrl+V 貼圖即可！");
+        }
       }
     } catch (e) {
       toast("生圖失敗：" + e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "⚡ 生成圖片 / 組合提示詞";
+      btn.textContent = "⚡ 生成 / 複製並開引擎";
     }
   }
 
@@ -1068,6 +1076,59 @@
     }
   }
 
+  async function handleSliceStickerSheet(file) {
+    if (!file) return;
+    toast("正在自動切分 6 格貼紙並去除外圍白底...");
+    try {
+      if (state.isLocal) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("layout", "auto");
+        const res = await api("/api/ip/slice-sheet", { method: "POST", body: fd });
+        state.ipProfile = res.profile;
+        renderIpPage();
+        toast("✓ 6 張透明底貼紙已自動切好並存入工作台！");
+      } else {
+        // Cloud mode: slice in browser via Canvas!
+        const imgUrl = URL.createObjectURL(file);
+        const img = await new Promise((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = reject;
+          i.src = imgUrl;
+        });
+        const cols = img.height >= img.width ? 2 : 3;
+        const rows = img.height >= img.width ? 3 : 2;
+        const cw = img.width / cols;
+        const ch = img.height / rows;
+        let idx = 0;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (idx >= state.ipProfile.stickers.length) break;
+            const canvas = document.createElement("canvas");
+            const side = Math.min(512, Math.max(cw, ch));
+            canvas.width = side;
+            canvas.height = side;
+            const ctx = canvas.getContext("2d");
+            const scale = Math.min(side / cw, side / ch);
+            const dw = cw * scale;
+            const dh = ch * scale;
+            ctx.drawImage(img, c * cw, r * ch, cw, ch, (side - dw) / 2, (side - dh) / 2, dw, dh);
+            state.ipProfile.stickers[idx].image = canvas.toDataURL("image/png");
+            idx++;
+          }
+        }
+        state.ipProfile.reference_image = state.ipProfile.stickers[0]?.image || state.ipProfile.reference_image;
+        URL.revokeObjectURL(imgUrl);
+        saveCloudState();
+        renderIpPage();
+        toast("✓ 雲端模式已自動切分 6 張貼紙（本機模式額外支援自動透明去背 PNG）！");
+      }
+    } catch (e) {
+      toast("合圖切分失敗：" + e.message);
+    }
+  }
+
   async function generateAllIpStickers() {
     await saveIpProfile(true);
     const engine = state.settings.image_engine || "nanobanana";
@@ -1078,19 +1139,25 @@
         .join("\n");
       const isFlow = engine === "flow";
       const batchPrompt =
-        (isFlow ? "[Google Flow · Ingredients 角色一致模式]\n" : "") +
-        `請依據我上傳的個人 IP 卡通角色基準圖，保持臉型、髮型、服裝與畫風 100% 一致（${state.ipProfile.style_prompt}），幫我生成 6 張純白背景、無文字的影片角落情緒貼紙：\n` +
+        (isFlow ? "[Google Flow · Ingredients 角色一致模式 · 2列×3行 6 格純白背景貼紙合圖]\n" : "") +
+        `請依據我上傳的個人 IP 卡通角色基準圖，保持臉型、髮型、服裝與畫風 100% 一致（${state.ipProfile.style_prompt}），生成一張 2 欄 × 3 列的 6 格純白背景、白色貼紙白邊、無文字的影片角落情緒貼紙合圖：\n` +
         listText;
       showIpPromptBanner(
         isFlow
-          ? "🎬 Google Flow 6 連貼紙提示詞已就緒（免 API Key）"
-          : "⚡ 尚未填入 API Key — 已組好 6 連貼紙一鍵提示詞",
-        isFlow
-          ? "點「一鍵複製提示詞」→ 開啟 Google Flow，把你的基準圖加進 Ingredients 後貼上，即可免 API Key 生成同角色圖片或 Veo 動態貼紙！"
-          : "兩個用法：① 填免費 Google AI Studio API Key 後點此鈕自動生完 6 張；② 或直接點右邊「一鍵複製提示詞」貼到 Google Flow / AI Studio / 反重力對話免費生圖！",
+          ? "🎬 已自動複製提示詞！生完後右鍵複製合圖，回來按 Ctrl+V 自動切 6 張"
+          : "⚡ 已自動複製 6 連貼紙提示詞（生完後回來按 Ctrl+V 自動切 6 張）",
+        "免下載、免手動裁切：在 Google Flow / AI Studio 生完 6 格合圖 → 右鍵「複製圖片」→ 切回這個頁面直接按 Ctrl+V，就會自動切分並去背填滿全部 6 格！",
         batchPrompt
       );
-      toast("已組好 6 連貼紙批量提示詞！");
+      try {
+        await navigator.clipboard.writeText(batchPrompt);
+      } catch (_) {}
+      if (isFlow) {
+        window.open("https://labs.google/fx/tools/flow", "_blank", "noopener");
+        toast("已複製提示詞並直接開啟 Google Flow！生完合圖右鍵複製回來按 Ctrl+V 即可自動切 6 張！");
+      } else {
+        toast("已自動複製 6 連貼紙提示詞！");
+      }
       return;
     }
 
@@ -1456,6 +1523,37 @@
     });
     $("btnGenIpBase").addEventListener("click", generateIpBaseImage);
     $("btnGenAllStickers").addEventListener("click", generateAllIpStickers);
+    $("ipSliceSheetInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) handleSliceStickerSheet(file);
+      e.target.value = "";
+    });
+
+    // Global Ctrl+V clipboard image paste (zero-download workflow from Google Flow / AI Studio!)
+    document.addEventListener("paste", async (e) => {
+      const items = e.clipboardData?.items || [];
+      let imgFile = null;
+      for (const it of items) {
+        if (it.type && it.type.startsWith("image/")) {
+          imgFile = it.getAsFile();
+          break;
+        }
+      }
+      if (!imgFile) return;
+
+      if (state.page === "ip") {
+        e.preventDefault();
+        await handleSliceStickerSheet(imgFile);
+      } else if (state.page === "studio") {
+        e.preventDefault();
+        const uploaded = await uploadFile(imgFile, "images");
+        state.lastGenImageUrl = uploaded.file_url;
+        $("imgGenPreview").innerHTML = `<img src="${escapeHtml(uploaded.file_url)}" alt="貼上的素材圖" />`;
+        $("imgGenBindRow").classList.remove("hidden");
+        $("imgGenFeedback").textContent = "✓ 已從剪貼簿直接接收圖片！點下方按鈕立即設為封面或分鏡 #1。";
+        toast("已透過 Ctrl+V 直接貼入素材圖！");
+      }
+    });
     $("btnCopyIpGenPrompt").addEventListener("click", async () => {
       if (!state.lastIpGenPrompt) return;
       await navigator.clipboard.writeText(state.lastIpGenPrompt);

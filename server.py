@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from backend.ai_engine import generate_image_asset, generate_topic_script
+from backend.ip_slicer import slice_sticker_sheet
 from backend.db import (
     BASE_DIR,
     UPLOADS_DIR,
@@ -250,6 +251,10 @@ class RongStudioHandler(BaseHTTPRequestHandler):
                 self._handle_upload()
                 return
 
+            if path == "/api/ip/slice-sheet":
+                self._handle_slice_sheet()
+                return
+
             if path == "/api/open-folder":
                 body = self._read_json_body()
                 folder = body.get("path", "").strip()
@@ -352,6 +357,51 @@ class RongStudioHandler(BaseHTTPRequestHandler):
                 "file_url": f"/uploads/{kind}/{filename}",
             }
         )
+
+    def _handle_slice_sheet(self) -> None:
+        ctype = self.headers.get("Content-Type", "")
+        if "multipart/form-data" not in ctype:
+            self._send_json({"error": "需要 multipart/form-data 上傳 6 格合圖"}, 400)
+            return
+
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length)
+        header_bytes = f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8")
+        msg = BytesParser(policy=email_default_policy).parsebytes(header_bytes + raw)
+
+        file_bytes = None
+        orig_filename = "sheet.png"
+        layout = "auto"
+
+        if msg.is_multipart():
+            for part in msg.iter_parts():
+                cd = part.get("Content-Disposition", "")
+                name_match = re.search(r'name="([^"]+)"', cd)
+                field_name = name_match.group(1) if name_match else ""
+                if field_name == "layout":
+                    layout = (part.get_content() or "auto").strip()
+                elif field_name == "file":
+                    orig_filename = part.get_filename() or "sheet.png"
+                    file_bytes = part.get_payload(decode=True)
+
+        if file_bytes is None:
+            self._send_json({"error": "缺少 file 欄位"}, 400)
+            return
+
+        ip_dir = UPLOADS_DIR / "ip"
+        ip_dir.mkdir(parents=True, exist_ok=True)
+        sheet_path = ip_dir / _safe_filename(orig_filename, ".png")
+        sheet_path.write_bytes(file_bytes)
+
+        sliced = slice_sticker_sheet(sheet_path, ip_dir, layout=layout, remove_bg=True)
+        profile = get_ip_profile()
+        if sliced.get("explain"):
+            profile["reference_image"] = sliced["explain"]
+        for st in profile.get("stickers", []):
+            if st.get("id") in sliced:
+                st["image"] = sliced[st["id"]]
+        updated = update_ip_profile(profile)
+        self._send_json({"ok": True, "profile": updated, "sliced": sliced})
 
 
 def main() -> None:

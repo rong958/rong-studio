@@ -292,13 +292,13 @@
                 <textarea id="imgPromptInput" class="textarea" rows="3" placeholder="描述你想生成的開場配圖或封面畫面..."></textarea>
 
                 <div class="row-wrap">
-                  <button id="btnGenImage" class="btn btn-primary" type="button">⚡ 生成圖片 / 組合提示詞</button>
-                  <button id="btnCopyImgPrompt" class="btn btn-sm" type="button">📋 複製完整提示詞</button>
+                  <button id="btnGenImage" class="btn btn-primary" type="button">⚡ 生成 / 複製並開引擎</button>
+                  <button id="btnCopyImgPrompt" class="btn btn-sm" type="button">📋 複製詞</button>
                   <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">AI Studio ↗</a>
                   <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Google Flow ↗</a>
                 </div>
 
-                <div id="imgGenFeedback" class="muted" style="font-size: 12px;"></div>
+                <div id="imgGenFeedback" class="muted" style="font-size: 12px;">💡 小技巧：在 Google Flow / AI Studio 生完圖後，直接右鍵「複製圖片」，回到這裡按 <strong>Ctrl+V</strong> 免下載直接貼進來！</div>
                 <div id="imgGenPreview" class="preview-img-box">尚未生成圖片（生好後可直接綁定到封面或分鏡）</div>
                 <div id="imgGenBindRow" class="row-wrap hidden">
                   <button id="btnBindCover" class="btn btn-sm btn-soft" type="button">設為本集封面</button>
@@ -421,9 +421,15 @@
               <div class="row-between">
                 <div>
                   <strong>6 連常用情緒貼紙包（剪映自動插入用）</strong>
-                  <div class="muted" style="font-size: 12px;">上傳基準圖後，可點單張「⚡ 生成」或直接一鍵生成全部 6 張</div>
+                  <div class="muted" style="font-size: 12px;">在 Google Flow 生完一張 6 格合圖，回來按 <strong>Ctrl+V</strong> 或點右邊「自動切 6 張」瞬間去背填入！</div>
                 </div>
-                <button id="btnGenAllStickers" class="btn btn-sm btn-primary" type="button">⚡ 一鍵生成 6 連貼紙</button>
+                <div class="row-wrap">
+                  <label class="btn btn-sm btn-soft" style="cursor: pointer;">
+                    ✂️ 上傳合圖自動切 6 張
+                    <input id="ipSliceSheetInput" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  <button id="btnGenAllStickers" class="btn btn-sm btn-primary" type="button">⚡ 一鍵複製詞開 Flow / 生成</button>
+                </div>
               </div>
               <div id="ipStickersGrid" class="grid-3"></div>
             </div>
