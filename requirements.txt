@@ -1,0 +1,6 @@
+# 核心運行零額外依賴（使用 Python 3.12+ 內建標準庫即可啟動）
+# 如需進階剪映草稿 API / AI 語音 / 自動字幕，可選裝以下套件：
+# pyJianYingDraft
+# edge-tts
+# faster-whisper
+# auto-editor

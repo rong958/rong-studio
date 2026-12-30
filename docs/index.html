@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rong Studio — 不露臉 AI 自媒體工作台 V1</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">RS</div>
+        <div>
+          <div class="brand-title">Rong Studio</div>
+          <div class="brand-sub">大學生不露臉 AI 自媒體工作台 · V1</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="modePill" class="mode-pill">偵測連線中...</span>
+        <button id="themeToggleBtn" class="btn btn-sm" type="button">🌓 主題</button>
+        <button id="openSettingsBtn" class="btn btn-sm" type="button">⚙ 系統設定</button>
+      </div>
+    </header>
+
+    <!-- Mobile Nav -->
+    <nav class="mobile-nav">
+      <button data-nav="radar" class="btn btn-sm nav-mobile-btn">① 情報雷達</button>
+      <button data-nav="topics" class="btn btn-sm nav-mobile-btn">② 選題與腳本</button>
+      <button data-nav="studio" class="btn btn-sm nav-mobile-btn">③ 錄製與剪映草稿</button>
+      <button data-nav="ip" class="btn btn-sm nav-mobile-btn">④ 個人 IP 角色</button>
+      <button data-nav="publish" class="btn btn-sm nav-mobile-btn">⑤ 發佈與數據 (V3)</button>
+    </nav>
+
+    <div class="workspace">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div>
+          <div class="nav-section-label">內容生產流水線</div>
+          <div class="nav-list">
+            <button data-nav="radar" class="nav-btn active">
+              <span>① 情報雷達</span>
+              <span id="radarCountBadge" class="badge">0</span>
+            </button>
+            <button data-nav="topics" class="nav-btn">
+              <span>② 選題與 AI 腳本</span>
+              <span id="topicCountBadge" class="badge">0</span>
+            </button>
+            <button data-nav="studio" class="nav-btn">
+              <span>③ 錄製與剪映草稿</span>
+              <span class="badge">草稿</span>
+            </button>
+            <button data-nav="ip" class="nav-btn">
+              <span>④ 個人 IP 角色庫</span>
+              <span class="badge">IP</span>
+            </button>
+          </div>
+
+          <div class="nav-section-label" style="margin-top: 20px;">V3 擴充預留</div>
+          <div class="nav-list">
+            <button data-nav="publish" class="nav-btn muted-nav">
+              <span>⑤ 發佈與數據復盤</span>
+              <span class="badge">V3</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="stack-sm">
+          <div class="sidebar-status">
+            <strong>目前引擎狀態</strong>
+            <div id="statusAiEngine">AI：Antigravity 反重力額度</div>
+            <div id="statusImgEngine">生圖：🍌 Nano Banana</div>
+          </div>
+          <button id="sidebarSyncBtn" class="btn btn-soft" type="button">↻ 立即抓取情報</button>
+        </div>
+      </aside>
+
+      <!-- Main Viewport -->
+      <main class="main-content">
+        <div id="cloudBanner" class="banner-info hidden">
+          <span>☁️ <strong>目前為 GitHub Pages 線上預覽模式</strong>（資料暫存於瀏覽器）。本機雙擊 <code>start.bat</code> 啟動後，即解鎖真實 GitHub/YouTube 自動抓料、反重力額度整理與一鍵寫入剪映草稿！</span>
+          <a href="https://github.com/rong958/rong-studio" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="text-decoration:none;">查看 GitHub 專案</a>
+        </div>
+
+        <!-- ==================== PAGE 1: 情報雷達 ==================== -->
+        <section id="page-radar" class="page-section">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">① AI 情報雷達</h1>
+              <p class="page-desc">自動追蹤 GitHub 熱門開源、YouTube AI 博主，並支援貼上 X / 任何連結一鍵入庫</p>
+            </div>
+            <div class="row-wrap">
+              <button id="openManualUrlBtn" class="btn" type="button">+ 手動貼入連結</button>
+              <button id="syncRadarBtn" class="btn btn-primary" type="button">↻ 立即抓取情報</button>
+            </div>
+          </div>
+
+          <div class="card toolbar">
+            <div class="chips" id="radarSourceChips">
+              <button class="chip active" data-source="ALL">全部</button>
+              <button class="chip" data-source="GitHub">GitHub</button>
+              <button class="chip" data-source="YouTube">YouTube</button>
+              <button class="chip" data-source="X">X (Twitter)</button>
+            </div>
+            <div class="row-wrap" style="min-width: 240px; flex: 1; justify-content: flex-end;">
+              <input id="radarSearchInput" class="input" style="max-width: 280px;" placeholder="搜尋關鍵字（Agent、變現、剪映...）" />
+            </div>
+          </div>
+
+          <div id="radarGrid" class="grid-2"></div>
+        </section>
+
+        <!-- ==================== PAGE 2: 選題與 AI 腳本 ==================== -->
+        <section id="page-topics" class="page-section hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">② 選題清單與 AI 腳本整理</h1>
+              <p class="page-desc">選中感興趣的項目，一鍵生成爆款標題、大學生不露臉口播逐字稿與錄屏分鏡表</p>
+            </div>
+            <button id="createBlankTopicBtn" class="btn" type="button">+ 空白新建選題</button>
+          </div>
+
+          <div class="split-topics">
+            <div class="card">
+              <div class="chips" id="topicFilterChips" style="margin-bottom: 12px;">
+                <button class="chip active" data-tstatus="ALL">全部</button>
+                <button class="chip" data-tstatus="todo">待策劃</button>
+                <button class="chip" data-tstatus="script_ready">腳本完成</button>
+                <button class="chip" data-tstatus="draft_exported">已產草稿</button>
+              </div>
+              <div id="topicListContainer"></div>
+            </div>
+
+            <div class="card stack-md" id="topicDetailCard">
+              <div class="row-between" style="border-bottom: 1px solid var(--border); padding-bottom: 12px;">
+                <div style="flex: 1; min-width: 200px;">
+                  <div class="row-wrap" style="margin-bottom: 6px;">
+                    <span id="tdSourceBadge" class="pill">GitHub</span>
+                    <span id="tdStatusBadge" class="pill pill-accent">待策劃</span>
+                    <span id="tdEngineBadge" class="muted" style="font-size: 12px;"></span>
+                  </div>
+                  <input id="tdTitleInput" class="input" style="font-weight: 700; font-size: 15px;" placeholder="選題標題" />
+                </div>
+                <div class="row-wrap">
+                  <button id="btnAiGenerateScript" class="btn btn-soft" type="button">✨ AI 一鍵整理腳本</button>
+                  <button id="btnGoStudio" class="btn btn-primary" type="button">進入錄製與剪輯 →</button>
+                </div>
+              </div>
+
+              <!-- Title candidates & Cover text -->
+              <div class="stack-sm">
+                <div class="row-between">
+                  <strong>A. 爆款標題候選 & 封面大字</strong>
+                  <button id="btnSaveTopic" class="btn btn-sm" type="button">💾 儲存修改</button>
+                </div>
+                <div id="tdTitleCandidates" class="stack-sm"></div>
+                <div class="row-wrap">
+                  <span class="muted" style="font-size: 12.5px;">封面大字：</span>
+                  <input id="tdCoverTextInput" class="input" style="max-width: 340px;" placeholder="例如：0元自建｜剪映自動出草稿" />
+                </div>
+              </div>
+
+              <!-- Script -->
+              <div class="stack-sm">
+                <div class="row-between">
+                  <strong>B. 口播逐字稿（不露臉人設）</strong>
+                  <div class="row-wrap">
+                    <span id="tdDurationEst" class="muted mono" style="font-size: 12px;">預估 01:20</span>
+                    <button id="btnConciseScript" class="btn btn-sm" type="button">精簡口語化</button>
+                    <button id="btnRewriteHook" class="btn btn-sm" type="button">重寫開頭鉤子</button>
+                  </div>
+                </div>
+                <textarea id="tdScriptInput" class="textarea" rows="7" placeholder="點上方「✨ AI 一鍵整理腳本」自動生成，或直接手寫逐字稿..."></textarea>
+              </div>
+
+              <!-- Shots table -->
+              <div class="stack-sm">
+                <div class="row-between">
+                  <strong>C. 分鏡與錄屏清單（同步帶入下一頁）</strong>
+                  <button id="btnAddShot" class="btn btn-sm" type="button">+ 新增分鏡</button>
+                </div>
+                <div style="overflow-x: auto; border: 1px solid var(--border); border-radius: 10px;">
+                  <table class="shot-table">
+                    <thead>
+                      <tr>
+                        <th style="width: 86px;">時間段</th>
+                        <th style="width: 104px;">畫面類型</th>
+                        <th>畫面內容 / 錄屏提示</th>
+                        <th style="width: 112px;">IP 情緒貼紙</th>
+                        <th style="width: 54px;">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tdShotsTbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="row-between" style="padding-top: 8px; border-top: 1px dashed var(--border);">
+                <a id="tdSourceLink" href="#" target="_blank" rel="noopener" class="muted" style="font-size: 12px;">查看原始參考連結 ↗</a>
+                <button id="btnDeleteTopic" class="btn btn-sm btn-danger" type="button">刪除選題</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== PAGE 3: 錄製、素材與剪映草稿 ==================== -->
+        <section id="page-studio" class="page-section hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">③ 錄製素材 & 一鍵生成剪映草稿</h1>
+              <p class="page-desc" id="studioActiveTopicLabel">請先在選題頁選擇一個項目</p>
+            </div>
+            <div class="row-wrap">
+              <select id="studioTopicSelect" class="select" style="width: 280px;"></select>
+            </div>
+          </div>
+
+          <div class="split-studio">
+            <!-- Left: Voiceover + Video Upload -->
+            <div class="stack-md">
+              <!-- Voiceover -->
+              <div class="card stack-sm">
+                <div class="row-between">
+                  <strong>A. 旁白配音（內建提詞器）</strong>
+                  <div class="chips" id="voModeChips">
+                    <button class="chip active" data-vomode="record">🎙️ 網頁錄音</button>
+                    <button class="chip" data-vomode="upload">📁 上傳音頻</button>
+                  </div>
+                </div>
+
+                <div id="teleprompterBox" class="card" style="background: var(--bg); max-height: 130px; overflow-y: auto; font-size: 13px; line-height: 1.7; padding: 12px;">
+                  （這裡會自動顯示本選題的逐字稿，讓你邊唸邊錄音）
+                </div>
+
+                <div id="voRecordBox" class="row-wrap">
+                  <button id="btnStartRecord" class="btn btn-primary" type="button">● 開始錄音</button>
+                  <button id="btnStopRecord" class="btn hidden" type="button">■ 停止並儲存</button>
+                  <span id="recordTimerLabel" class="mono muted" style="font-size: 13px;">00:00</span>
+                </div>
+
+                <div id="voUploadBox" class="hidden">
+                  <input id="audioFileInput" type="file" accept="audio/*" class="input" />
+                </div>
+
+                <div id="voPlayerWrap" class="hidden stack-sm" style="padding-top: 6px;">
+                  <div class="row-between">
+                    <span id="voFileName" class="pill pill-success">已綁定配音</span>
+                  </div>
+                  <audio id="voAudioPlayer" controls style="width: 100%; height: 36px;"></audio>
+                </div>
+              </div>
+
+              <!-- Screen recording uploads per shot -->
+              <div class="card stack-sm">
+                <div class="row-between">
+                  <strong>B. 實操錄屏與分鏡素材綁定</strong>
+                  <span class="muted" style="font-size: 12px;">推薦用 FocuSee / OBS 錄製</span>
+                </div>
+                <div id="studioShotUploads" class="stack-sm"></div>
+              </div>
+            </div>
+
+            <!-- Right: AI Image Gen + Jianying Export -->
+            <div class="stack-md">
+              <!-- AI Image Generator -->
+              <div class="card stack-sm">
+                <div class="row-between">
+                  <strong>C. AI 素材 / 封面生成</strong>
+                  <div class="chips" id="imgEngineChips">
+                    <button class="chip active" data-imgeng="nanobanana">🍌 Nano Banana</button>
+                    <button class="chip" data-imgeng="aistudio">🧪 Google AI Studio</button>
+                  </div>
+                </div>
+
+                <div class="row-between" style="font-size: 12.5px;">
+                  <label class="row-wrap" style="cursor: pointer;">
+                    <input id="chkUseIpRef" type="checkbox" checked />
+                    <span>帶入個人 IP 角色一致性設定</span>
+                  </label>
+                  <select id="imgEmotionSelect" class="select" style="width: 150px; padding: 4px 8px;">
+                    <option value="explain">表情：實操講解</option>
+                    <option value="shock">表情：發現神器震驚</option>
+                    <option value="money">表情：變現雙眼發光</option>
+                    <option value="pitfall">表情：踩坑冒冷汗</option>
+                    <option value="coding">表情：敲筆電</option>
+                    <option value="like">表情：結尾比讚</option>
+                  </select>
+                </div>
+
+                <textarea id="imgPromptInput" class="textarea" rows="3" placeholder="描述你想生成的開場配圖或封面畫面..."></textarea>
+
+                <div class="row-wrap">
+                  <button id="btnGenImage" class="btn btn-primary" type="button">⚡ 生成圖片 / 組合提示詞</button>
+                  <button id="btnCopyImgPrompt" class="btn btn-sm" type="button">📋 複製完整提示詞</button>
+                  <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">開啟 AI Studio ↗</a>
+                </div>
+
+                <div id="imgGenFeedback" class="muted" style="font-size: 12px;"></div>
+                <div id="imgGenPreview" class="preview-img-box">尚未生成圖片（生好後可直接綁定到封面或分鏡）</div>
+                <div id="imgGenBindRow" class="row-wrap hidden">
+                  <button id="btnBindCover" class="btn btn-sm btn-soft" type="button">設為本集封面</button>
+                  <button id="btnBindShot1" class="btn btn-sm" type="button">綁定到分鏡 #1</button>
+                </div>
+              </div>
+
+              <!-- Jianying Export -->
+              <div class="card stack-sm" style="border-width: 2px;">
+                <div class="row-between">
+                  <strong>D. 半自動剪輯 & 剪映草稿輸出</strong>
+                  <span class="pill">JSON + SRT + 素材包</span>
+                </div>
+
+                <div class="timeline-box">
+                  <div class="track-row"><span class="track-label">字幕軌</span><div id="tlSubtitle" class="track-bar highlight">自動切分逐字稿字幕 (.srt + 剪映字幕軌)</div></div>
+                  <div class="track-row"><span class="track-label">IP貼紙</span><div id="tlSticker" class="track-bar">依分鏡自動打包對應卡通 IP 貼紙</div></div>
+                  <div class="track-row"><span class="track-label">畫面軌</span><div id="tlVideo" class="track-bar">實操錄屏 + AI 開場配圖</div></div>
+                  <div class="track-row"><span class="track-label">配音軌</span><div id="tlAudio" class="track-bar">尚未綁定旁白音頻</div></div>
+                </div>
+
+                <div class="grid-2" style="font-size: 12.5px;">
+                  <label class="card row-wrap" style="padding: 9px 11px; cursor: pointer;">
+                    <input type="radio" name="exportEditor" value="jianying" checked />
+                    <span>剪映專業版 (Jianying)</span>
+                  </label>
+                  <label class="card row-wrap" style="padding: 9px 11px; cursor: pointer;">
+                    <input type="radio" name="exportEditor" value="capcut" />
+                    <span>CapCut 桌面版</span>
+                  </label>
+                </div>
+
+                <div class="row-between" style="font-size: 12.5px;">
+                  <div class="row-wrap">
+                    <label class="row-wrap" style="cursor:pointer;"><input type="radio" name="exportRatio" value="9:16" checked /> 9:16 豎屏</label>
+                    <label class="row-wrap" style="cursor:pointer;"><input type="radio" name="exportRatio" value="16:9" /> 16:9 橫屏</label>
+                  </div>
+                  <label class="row-wrap" style="cursor:pointer;">
+                    <input id="chkIncludeStickers" type="checkbox" checked />
+                    <span>附帶 IP 貼紙</span>
+                  </label>
+                </div>
+
+                <button id="btnExportJianying" class="btn btn-primary" style="width: 100%; padding: 11px;" type="button">
+                  🎬 一鍵生成剪映草稿
+                </button>
+
+                <div id="exportResultBox" class="hidden card stack-sm" style="background: var(--success-soft); border-color: rgba(16, 185, 129, 0.35);">
+                  <strong style="color: var(--success);">✓ 剪映草稿生成成功！</strong>
+                  <div id="exportResultTip" style="font-size: 12.5px;"></div>
+                  <div id="exportResultPath" class="mono muted" style="font-size: 11.5px; word-break: break-all;"></div>
+                  <div class="row-wrap">
+                    <button id="btnOpenDraftFolder" class="btn btn-sm" type="button">📂 開啟草稿資料夾</button>
+                    <button id="btnCopyPublishCopy" class="btn btn-sm" type="button">📋 複製標題與文案</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== PAGE 4: 個人 IP 角色庫 ==================== -->
+        <section id="page-ip" class="page-section hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">④ 個人 IP 卡通角色庫</h1>
+              <p class="page-desc">不露臉博主的視覺辨識核心：固定角色基準圖＋6 張常用情緒貼紙，自動套用到封面與剪映草稿</p>
+            </div>
+            <div class="row-wrap">
+              <button id="btnCopyIpPrompt" class="btn" type="button">📋 複製角色固定提示詞</button>
+              <button id="btnSaveIpProfile" class="btn btn-primary" type="button">💾 儲存角色設定</button>
+            </div>
+          </div>
+
+          <div class="split-ip">
+            <div class="card stack-md">
+              <div class="row-between">
+                <strong>角色主基準圖（Reference）</strong>
+                <label class="btn btn-sm btn-soft" style="cursor:pointer;">
+                  上傳基準圖
+                  <input id="ipRefFileInput" type="file" accept="image/*" class="hidden" />
+                </label>
+              </div>
+              <div id="ipRefPreview" class="preview-img-box" style="height: 240px;">
+                尚未上傳主基準圖（可用反重力 Nano Banana 生完直接上傳）
+              </div>
+              <div class="stack-sm">
+                <label style="font-weight: 600; font-size: 13px;">角色名稱</label>
+                <input id="ipNameInput" class="input" placeholder="例如：Rong 卡通分身" />
+              </div>
+              <div class="stack-sm">
+                <label style="font-weight: 600; font-size: 13px;">固定外觀提示詞（自動帶入所有 AI 生圖）</label>
+                <textarea id="ipStylePromptInput" class="textarea" rows="4"></textarea>
+              </div>
+            </div>
+
+            <div class="card stack-md">
+              <div class="row-between">
+                <strong>6 連常用情緒貼紙包（剪映自動插入用）</strong>
+                <span class="muted" style="font-size: 12px;">點擊任意卡片上傳貼紙圖</span>
+              </div>
+              <div id="ipStickersGrid" class="grid-3"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== PAGE 5: 發佈與數據 (V3) ==================== -->
+        <section id="page-publish" class="page-section hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">⑤ 多平台發佈與數據復盤（V3 擴充預留）</h1>
+              <p class="page-desc">V1 專注跑通「找料 → 寫稿 → 錄音錄屏 → 剪映草稿」；發滿 10 條片後在此接入 4 大平台</p>
+            </div>
+            <button class="btn" disabled type="button">一鍵分發至草稿箱（V3 開放）</button>
+          </div>
+
+          <div class="grid-4" style="margin-bottom: 16px;">
+            <div class="card stack-sm"><div class="row-between"><strong>抖音</strong><span class="pill">未綁定</span></div><div class="mono" style="font-size: 22px; font-weight: 800;">--</div><div class="muted" style="font-size: 12px;">計畫接入 social-auto-upload</div></div>
+            <div class="card stack-sm"><div class="row-between"><strong>TikTok</strong><span class="pill">未綁定</span></div><div class="mono" style="font-size: 22px; font-weight: 800;">--</div><div class="muted" style="font-size: 12px;">計畫接入 Content Posting API</div></div>
+            <div class="card stack-sm"><div class="row-between"><strong>YouTube</strong><span class="pill">未綁定</span></div><div class="mono" style="font-size: 22px; font-weight: 800;">--</div><div class="muted" style="font-size: 12px;">計畫接入 Data & Analytics API</div></div>
+            <div class="card stack-sm"><div class="row-between"><strong>X (Twitter)</strong><span class="pill">未綁定</span></div><div class="mono" style="font-size: 22px; font-weight: 800;">--</div><div class="muted" style="font-size: 12px;">計畫接入官方發推 API</div></div>
+          </div>
+
+          <div class="card stack-sm">
+            <strong>V3 數據反哺閉環規劃</strong>
+            <p class="muted" style="margin: 0; font-size: 13px;">後續會記錄每期選題在 4 平台的播放量、完播率、收藏率，自動調高高完播主題在「① 情報雷達」的推薦權重。</p>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Manual URL Modal -->
+  <div id="manualUrlModal" class="modal-backdrop hidden">
+    <div class="modal-card stack-md">
+      <div class="row-between">
+        <strong>+ 手動貼入連結（X / YouTube / GitHub / 文章）</strong>
+        <button id="closeManualModalBtn" class="btn btn-sm" type="button">關閉</button>
+      </div>
+      <div class="stack-sm">
+        <label style="font-size: 12.5px; font-weight: 600;">網址 URL（必填）</label>
+        <input id="manualUrlInput" class="input" placeholder="https://x.com/... 或 https://github.com/..." />
+        <label style="font-size: 12.5px; font-weight: 600;">自訂標題（選填，留空會嘗試自動抓取）</label>
+        <input id="manualTitleInput" class="input" placeholder="例如：這個 AI 自動寫週報工具太香了" />
+        <label style="font-size: 12.5px; font-weight: 600;">切入筆記（選填）</label>
+        <textarea id="manualNoteInput" class="textarea" rows="2" placeholder="為什麼想拍？大學生怎麼用或怎麼變現？"></textarea>
+      </div>
+      <div class="row-between" style="justify-content: flex-end;">
+        <button id="submitManualUrlBtn" class="btn btn-primary" type="button">加入情報雷達</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card stack-md">
+      <div class="row-between">
+        <strong>⚙ Rong Studio V1 系統設定</strong>
+        <button id="closeSettingsBtn" class="btn btn-sm" type="button">關閉</button>
+      </div>
+
+      <div class="stack-sm">
+        <label style="font-weight: 700; font-size: 13px;">1. AI 腳本引擎模式</label>
+        <label class="card row-wrap" style="padding: 10px; cursor: pointer;">
+          <input type="radio" name="setAiMode" value="agy" checked />
+          <div>
+            <strong>Antigravity 反重力額度（免 API Key）</strong>
+            <div class="muted" style="font-size: 12px;">透過本機 agy CLI 或在反重力對話中執行工作流</div>
+          </div>
+        </label>
+        <label class="card row-wrap" style="padding: 10px; cursor: pointer;">
+          <input type="radio" name="setAiMode" value="aistudio" />
+          <div>
+            <strong>Google AI Studio API Key（免費額度 / 自備）</strong>
+            <div class="muted" style="font-size: 12px;">至 aistudio.google.com 免費領 Key，支援線上直接生文與生圖</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="stack-sm">
+        <label style="font-weight: 600; font-size: 12.5px;">Google AI Studio API Key（選填）</label>
+        <input id="setGeminiKey" type="password" class="input mono" placeholder="AIzaSy...（用反重力額度可留空）" />
+      </div>
+
+      <div class="grid-2">
+        <div class="stack-sm">
+          <label style="font-weight: 600; font-size: 12.5px;">預設生圖引擎</label>
+          <select id="setImageEngine" class="select">
+            <option value="nanobanana">🍌 Nano Banana</option>
+            <option value="aistudio">🧪 Google AI Studio</option>
+          </select>
+        </div>
+        <div class="stack-sm">
+          <label style="font-weight: 600; font-size: 12.5px;">文字模型名稱</label>
+          <input id="setGeminiModel" class="input mono" value="gemini-2.5-flash" />
+        </div>
+      </div>
+
+      <div class="stack-sm">
+        <label style="font-weight: 600; font-size: 12.5px;">剪映專業版草稿資料夾路徑（JianyingPro Drafts）</label>
+        <input id="setJianyingDir" class="input mono" />
+      </div>
+
+      <div class="stack-sm">
+        <label style="font-weight: 600; font-size: 12.5px;">CapCut 桌面版草稿資料夾路徑</label>
+        <input id="setCapcutDir" class="input mono" />
+      </div>
+
+      <div class="stack-sm">
+        <label style="font-weight: 600; font-size: 12.5px;">帳號人設 Prompt（每次寫腳本自動套用）</label>
+        <textarea id="setPersonaPrompt" class="textarea" rows="3"></textarea>
+      </div>
+
+      <div class="row-between" style="justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border);">
+        <button id="saveSettingsBtn" class="btn btn-primary" type="button">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
