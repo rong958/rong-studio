@@ -12,10 +12,10 @@
     topics: [],
     selectedTopicId: null,
     settings: {
-      ai_mode: "agy",
+      ai_mode: "aistudio",
       gemini_api_key: "",
       gemini_model: "gemini-2.5-flash",
-      image_engine: "nanobanana",
+      image_engine: "flow",
       jianying_draft_dir: "C:\\Users\\你的使用者名\\AppData\\Local\\JianyingPro\\User Data\\Projects\\com.lveditor.draft",
       capcut_draft_dir: "C:\\Users\\你的使用者名\\AppData\\Local\\CapCut\\User Data\\Projects\\com.lveditor.draft",
       persona_prompt: "大學生自學 AI 實測博主，全程不露臉。說話直接、少術語、有真實踩坑感，重點強調省時、學習提效或能落地的變現方式。",
@@ -123,26 +123,34 @@
     window._rsToast = setTimeout(() => el.classList.add("hidden"), 3400);
   }
 
-  function saveCloudState() {
+  async function saveCloudState() {
     if (state.isLocal) return;
+    const payload = {
+      radarItems: state.radarItems,
+      topics: state.topics,
+      settings: state.settings,
+      ipProfile: state.ipProfile,
+    };
     try {
-      localStorage.setItem(
-        LS_KEY,
-        JSON.stringify({
-          radarItems: state.radarItems,
-          topics: state.topics,
-          settings: state.settings,
-          ipProfile: state.ipProfile,
-        })
-      );
+      if (window.RongWeb) {
+        await window.RongWeb.kvSet("app_state", payload);
+      } else {
+        localStorage.setItem(LS_KEY, JSON.stringify(payload));
+      }
     } catch (_) {}
   }
 
-  function loadCloudState() {
+  async function loadCloudState() {
     try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
+      let parsed = null;
+      if (window.RongWeb) {
+        parsed = await window.RongWeb.kvGet("app_state");
+      }
+      if (!parsed) {
+        const raw = localStorage.getItem(LS_KEY);
+        if (raw) parsed = JSON.parse(raw);
+      }
+      if (parsed) {
         state.radarItems = parsed.radarItems || DEFAULT_CLOUD_DATA.radarItems;
         state.topics = parsed.topics || DEFAULT_CLOUD_DATA.topics;
         state.settings = { ...state.settings, ...(parsed.settings || {}) };
@@ -257,32 +265,65 @@
         renderRadar();
         toast(`抓取完成：取得 ${res.fetched_total} 筆，新增 ${res.added_new} 筆情報！`);
       } else {
-        // Cloud mode: fetch public GitHub AI trending directly from browser!
-        const d = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-        const r = await fetch(
-          `https://api.github.com/search/repositories?q=${encodeURIComponent(`(ai OR agent OR automation OR mcp) created:>${d} stars:>200`)}&sort=stars&order=desc&per_page=6`
-        );
-        const data = await r.json();
+        // Pure-Web mode: fetch live GitHub AI repos + YouTube AI creator RSS directly in browser!
         let added = 0;
-        for (const repo of data.items || []) {
-          if (state.radarItems.some((x) => x.url === repo.html_url)) continue;
-          state.radarItems.unshift({
-            id: "gh_" + repo.id,
-            source: "GitHub",
-            title: `${repo.full_name} (★ ${repo.stargazers_count.toLocaleString()})`,
-            url: repo.html_url,
-            author: repo.owner?.login || "",
-            summary: (repo.description || "熱門開源 AI 項目") + "｜可拆解成大學生實操教學。",
-            money_tag: "熱門開源 AI",
-            ai_score: 8.9,
-            published_at: (repo.created_at || "").slice(0, 10),
-            status: "new",
-          });
-          added++;
+        try {
+          const d = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+          const r = await fetch(
+            `https://api.github.com/search/repositories?q=${encodeURIComponent(`(ai OR agent OR automation OR mcp) created:>${d} stars:>200`)}&sort=stars&order=desc&per_page=8`
+          );
+          const data = await r.json();
+          for (const repo of data.items || []) {
+            if (state.radarItems.some((x) => x.url === repo.html_url)) continue;
+            state.radarItems.unshift({
+              id: "gh_" + repo.id,
+              source: "GitHub",
+              title: `${repo.full_name} (★ ${repo.stargazers_count.toLocaleString()})`,
+              url: repo.html_url,
+              author: repo.owner?.login || "",
+              summary: (repo.description || "熱門開源 AI 項目") + "｜可拆解成大學生實操教學。",
+              money_tag: "熱門開源 AI",
+              ai_score: 8.9,
+              published_at: (repo.created_at || "").slice(0, 10),
+              status: "new",
+            });
+            added++;
+          }
+        } catch (_) {}
+
+        // YouTube RSS via public rss2json CORS bridge
+        const ytChannels = [
+          { name: "Matt Wolfe", id: "UChpleBmo18P08aKCIgti38g" },
+          { name: "Matthew Berman", id: "UCawZsQWqfGSbCI5yjkdVkTA" },
+          { name: "AI Jason", id: "UCrXSVX9a1mj8l0CMLwKgMVw" },
+        ];
+        for (const ch of ytChannels) {
+          try {
+            const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${ch.id}`;
+            const r = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`);
+            const data = await r.json();
+            for (const it of (data.items || []).slice(0, 2)) {
+              if (!it.link || state.radarItems.some((x) => x.url === it.link)) continue;
+              state.radarItems.unshift({
+                id: "yt_" + btoa(it.link).slice(-10),
+                source: "YouTube",
+                title: it.title || "YouTube AI 新片",
+                url: it.link,
+                author: ch.name,
+                summary: `來自 ${ch.name} 的最新 AI 教學／實測影片，適合拆解成中文不露臉精簡版。`,
+                money_tag: "YouTube 熱門 AI",
+                ai_score: 8.8,
+                published_at: (it.pubDate || "").slice(0, 10),
+                status: "new",
+              });
+              added++;
+            }
+          } catch (_) {}
         }
-        saveCloudState();
+
+        await saveCloudState();
         renderRadar();
-        toast(`已即時抓取 GitHub 最新 AI 熱門項目（新增 ${added} 筆）！YouTube RSS 請用本機模式同步。`);
+        toast(`純網頁同步完成！即時抓取 GitHub + YouTube（新增 ${added} 筆情報）！`);
       }
     } catch (e) {
       toast("抓取失敗：" + e.message);
@@ -612,16 +653,22 @@
     $("imgPromptInput").value =
       (cur.shots && cur.shots[0] && cur.shots[0].prompt) || `不露臉 AI 自媒體封面：${cur.title}`;
 
-    // Voiceover player
-    if (cur.voiceover_file) {
+    // Voiceover player (supports IndexedDB persisted audio blobs in Pure-Web mode!)
+    if (cur.voiceover_file || cur.voiceover_blob_id) {
       $("voPlayerWrap").classList.remove("hidden");
-      $("voFileName").textContent = `已綁定配音：${cur.voiceover_file.split("/").pop()}`;
-      $("voAudioPlayer").src = cur.voiceover_file.startsWith("blob:") || cur.voiceover_file.startsWith("data:")
-        ? cur.voiceover_file
-        : cur.voiceover_file.startsWith("/uploads/")
+      $("voFileName").textContent = `已綁定配音：${(cur.voiceover_filename || cur.voiceover_file || "voiceover.webm").split("/").pop()}`;
+      if (!state.isLocal && cur.voiceover_blob_id && window.RongWeb) {
+        window.RongWeb.getBlobRecord(cur.voiceover_blob_id).then((rec) => {
+          if (rec?.blob) $("voAudioPlayer").src = URL.createObjectURL(rec.blob);
+        });
+      } else if (cur.voiceover_file) {
+        $("voAudioPlayer").src = cur.voiceover_file.startsWith("blob:") || cur.voiceover_file.startsWith("data:")
           ? cur.voiceover_file
-          : `/uploads/${cur.voiceover_file}`;
-      $("tlAudio").textContent = `✓ 已就緒：${cur.voiceover_file.split("/").pop()}`;
+          : cur.voiceover_file.startsWith("/uploads/")
+            ? cur.voiceover_file
+            : `/uploads/${cur.voiceover_file}`;
+      }
+      $("tlAudio").textContent = `✓ 已就緒：${(cur.voiceover_filename || cur.voiceover_file || "voiceover.webm").split("/").pop()}`;
       $("tlAudio").classList.add("highlight");
     } else {
       $("voPlayerWrap").classList.add("hidden");
@@ -660,10 +707,11 @@
         const kind = file.type.startsWith("video/") ? "video" : "images";
         const uploaded = await uploadFile(file, kind);
         cur.shots[idx].asset_file = uploaded.relative_path || uploaded.file_url;
+        if (uploaded.blob_id) cur.shots[idx].blob_id = uploaded.blob_id;
         cur.shots[idx].status = "ready";
         await persistCurrentTopic(true);
         renderStudio();
-        toast(`分鏡 #${idx + 1} 素材已綁定：${file.name}`);
+        toast(`分鏡 #${idx + 1} 素材已永久存入瀏覽器並綁定：${file.name}`);
       })
     );
 
@@ -685,7 +733,7 @@
       fd.append("file", file);
       return await api("/api/upload", { method: "POST", body: fd });
     }
-    // Cloud preview mode: Object URL or Data URL for small images
+    // Pure-Web mode: persist big audio/video blobs in IndexedDB & images as DataURL
     if (kind === "images" || kind === "ip") {
       const dataUrl = await new Promise((resolve) => {
         const reader = new FileReader();
@@ -694,8 +742,12 @@
       });
       return { file_url: dataUrl, relative_path: dataUrl, filename: file.name };
     }
+    const blobId = `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    if (window.RongWeb) {
+      await window.RongWeb.saveBlob(blobId, file, file.name);
+    }
     const url = URL.createObjectURL(file);
-    return { file_url: url, relative_path: url, filename: file.name };
+    return { file_url: url, relative_path: file.name, blob_id: blobId, filename: file.name };
   }
 
   // Real browser audio recording
@@ -716,6 +768,8 @@
         const cur = getCurrentTopic();
         if (cur) {
           cur.voiceover_file = uploaded.file_url;
+          cur.voiceover_filename = uploaded.filename;
+          if (uploaded.blob_id) cur.voiceover_blob_id = uploaded.blob_id;
           await persistCurrentTopic(true);
           renderStudio();
         }
@@ -904,16 +958,33 @@
     const include_ip_stickers = $("chkIncludeStickers").checked;
 
     if (!state.isLocal) {
-      // Cloud mode: download a portable draft JSON + SRT directly in browser!
-      const blob = new Blob(
-        [JSON.stringify({ project: "Rong Studio V1", editor, aspect_ratio, topic: cur }, null, 2)],
-        { type: "application/json" }
-      );
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `rong_studio_draft_${cur.id}.json`;
-      a.click();
-      toast("雲端模式已下載草稿企劃 JSON；在本機運行 start.bat 可直接寫入剪映草稿資料夾！");
+      const btn = $("btnExportJianying");
+      btn.disabled = true;
+      btn.textContent = "正在生成剪映草稿...";
+      try {
+        const res = await window.RongWeb.exportJianyingFromBrowser({
+          topic: cur,
+          ipProfile: state.ipProfile,
+          settings: state.settings,
+          editor,
+          aspectRatio: aspect_ratio,
+          includeIpStickers: include_ip_stickers,
+        });
+        cur.status = "draft_exported";
+        cur.last_export_path = res.draft_path;
+        state.lastExportPath = res.draft_path;
+        await saveCloudState();
+        $("exportResultBox").classList.remove("hidden");
+        $("exportResultTip").textContent = `${res.tip}（字幕 ${res.tracks_summary.subtitles} 句 · 畫面 ${res.tracks_summary.videos_or_images} 段 · 音頻 ${res.tracks_summary.audios} 段 · IP貼紙 ${res.tracks_summary.ip_stickers} 張）`;
+        $("exportResultPath").textContent = res.draft_path;
+        renderTopics();
+        toast(res.wroteDirect ? "🎉 已從純網頁直接寫入剪映草稿資料夾！" : "已下載字幕與草稿檔（建議綁定剪映夾直接寫入）");
+      } catch (e) {
+        toast("匯出失敗：" + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🎬 一鍵生成剪映草稿";
+      }
       return;
     }
 
@@ -1089,40 +1160,15 @@
         renderIpPage();
         toast("✓ 6 張透明底貼紙已自動切好並存入工作台！");
       } else {
-        // Cloud mode: slice in browser via Canvas!
-        const imgUrl = URL.createObjectURL(file);
-        const img = await new Promise((resolve, reject) => {
-          const i = new Image();
-          i.onload = () => resolve(i);
-          i.onerror = reject;
-          i.src = imgUrl;
-        });
-        const cols = img.height >= img.width ? 2 : 3;
-        const rows = img.height >= img.width ? 3 : 2;
-        const cw = img.width / cols;
-        const ch = img.height / rows;
-        let idx = 0;
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            if (idx >= state.ipProfile.stickers.length) break;
-            const canvas = document.createElement("canvas");
-            const side = Math.min(512, Math.max(cw, ch));
-            canvas.width = side;
-            canvas.height = side;
-            const ctx = canvas.getContext("2d");
-            const scale = Math.min(side / cw, side / ch);
-            const dw = cw * scale;
-            const dh = ch * scale;
-            ctx.drawImage(img, c * cw, r * ch, cw, ch, (side - dw) / 2, (side - dh) / 2, dw, dh);
-            state.ipProfile.stickers[idx].image = canvas.toDataURL("image/png");
-            idx++;
-          }
+        // Pure-Web mode: transparent flood-fill background removal + 6-grid slicing in browser Canvas!
+        const sliced = await window.RongWeb.sliceStickerSheetBrowser(file);
+        for (const st of state.ipProfile.stickers) {
+          if (sliced[st.id]) st.image = sliced[st.id];
         }
-        state.ipProfile.reference_image = state.ipProfile.stickers[0]?.image || state.ipProfile.reference_image;
-        URL.revokeObjectURL(imgUrl);
-        saveCloudState();
+        if (sliced.explain) state.ipProfile.reference_image = sliced.explain;
+        await saveCloudState();
         renderIpPage();
-        toast("✓ 雲端模式已自動切分 6 張貼紙（本機模式額外支援自動透明去背 PNG）！");
+        toast("✓ 純網頁已自動切分 6 張＋去外圍白底透明 PNG，並永久存入瀏覽器！");
       }
     } catch (e) {
       toast("合圖切分失敗：" + e.message);
@@ -1260,7 +1306,7 @@
 
     const pill = $("modePill");
     if (state.isLocal) {
-      pill.textContent = "🟢 本機完整模式";
+      pill.textContent = "🟢 本機同步模式";
       pill.classList.add("local");
       const [settings, radarRes, topicsRes, ip] = await Promise.all([
         api("/api/settings"),
@@ -1272,10 +1318,19 @@
       state.radarItems = radarRes.items || [];
       state.topics = topicsRes.items || [];
       state.ipProfile = ip;
+      $("statusDraftDir").textContent = "剪映夾：由本機路徑寫入";
+      $("btnBindJianyingDir").classList.add("hidden");
     } else {
-      pill.textContent = "☁️ 雲端預覽模式";
-      $("cloudBanner").classList.remove("hidden");
-      loadCloudState();
+      pill.textContent = "🌐 純網頁完全體 (免啟動)";
+      pill.classList.add("local");
+      await loadCloudState();
+      const savedHandle = window.RongWeb ? await window.RongWeb.getSavedJianyingDirectory() : null;
+      if (savedHandle) {
+        $("statusDraftDir").textContent = `剪映夾：✓ ${savedHandle.name}`;
+      } else {
+        $("cloudBanner").classList.remove("hidden");
+        $("statusDraftDir").textContent = "剪映夾：點下方授權一次";
+      }
     }
 
     if (state.topics.length) state.selectedTopicId = state.topics[0].id;
@@ -1447,9 +1502,11 @@
       const cur = getCurrentTopic();
       if (cur) {
         cur.voiceover_file = uploaded.file_url;
+        cur.voiceover_filename = uploaded.filename;
+        if (uploaded.blob_id) cur.voiceover_blob_id = uploaded.blob_id;
         await persistCurrentTopic(true);
         renderStudio();
-        toast("音頻已上傳並綁定！");
+        toast("音頻已永久存入瀏覽器並綁定！");
       }
     });
 
@@ -1495,13 +1552,63 @@
     });
 
     $("btnExportJianying").addEventListener("click", exportJianying);
+    async function bindJianyingFolder() {
+      try {
+        const handle = await window.RongWeb.pickJianyingDirectory();
+        $("statusDraftDir").textContent = `剪映夾：✓ ${handle.name}`;
+        $("cloudBanner").classList.add("hidden");
+        toast(`✓ 已綁定本機資料夾「${handle.name}」！現在點生成剪映草稿會直接寫進去！`);
+      } catch (e) {
+        if (e.name !== "AbortError") toast(e.message);
+      }
+    }
+    $("btnBindJianyingDir").addEventListener("click", bindJianyingFolder);
+    $("btnBannerBindDir").addEventListener("click", bindJianyingFolder);
     $("btnOpenDraftFolder").addEventListener("click", async () => {
-      if (!state.isLocal || !state.lastExportPath) return;
+      if (!state.isLocal) {
+        await bindJianyingFolder();
+        return;
+      }
+      if (!state.lastExportPath) return;
       await api("/api/open-folder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: state.lastExportPath }),
       });
+    });
+
+    // Backup export / import (also lets you import topics generated by Orca Bots!)
+    $("btnExportBackup").addEventListener("click", () => {
+      const data = {
+        exported_at: new Date().toISOString(),
+        radarItems: state.radarItems,
+        topics: state.topics,
+        ipProfile: state.ipProfile,
+      };
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      a.download = `rong_studio_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      toast("已下載工作台備份 JSON！");
+    });
+    $("importBackupInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (Array.isArray(parsed.radarItems)) state.radarItems = parsed.radarItems;
+        if (Array.isArray(parsed.topics)) state.topics = parsed.topics;
+        if (parsed.ipProfile) state.ipProfile = parsed.ipProfile;
+        if (state.topics.length) state.selectedTopicId = state.topics[0].id;
+        await saveCloudState();
+        renderRadar();
+        renderTopics();
+        renderIpPage();
+        toast("✓ 備份／Orca 選題資料已匯入完成！");
+      } catch (err) {
+        toast("匯入失敗：JSON 格式錯誤");
+      }
+      e.target.value = "";
     });
     $("btnCopyPublishCopy").addEventListener("click", async () => {
       const cur = getCurrentTopic();

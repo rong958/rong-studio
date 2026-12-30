@@ -68,10 +68,12 @@
 
         <div class="stack-sm">
           <div class="sidebar-status">
-            <strong>目前引擎狀態</strong>
-            <div id="statusAiEngine">AI：Antigravity 反重力額度</div>
-            <div id="statusImgEngine">生圖：🍌 Nano Banana</div>
+            <strong>目前工作台狀態</strong>
+            <div id="statusAiEngine">AI：免費 Gemini / 模板</div>
+            <div id="statusImgEngine">生圖：🎬 Google Flow</div>
+            <div id="statusDraftDir">剪映夾：尚未授權</div>
           </div>
+          <button id="btnBindJianyingDir" class="btn btn-sm" type="button">📂 授權本機剪映草稿夾</button>
           <button id="sidebarSyncBtn" class="btn btn-soft" type="button">↻ 立即抓取情報</button>
         </div>
       </aside>
@@ -79,8 +81,8 @@
       <!-- Main Viewport -->
       <main class="main-content">
         <div id="cloudBanner" class="banner-info hidden">
-          <span>☁️ <strong>目前為 GitHub Pages 線上預覽模式</strong>（資料暫存於瀏覽器）。本機雙擊 <code>start.bat</code> 啟動後，即解鎖真實 GitHub/YouTube 自動抓料、反重力額度整理與一鍵寫入剪映草稿！</span>
-          <a href="https://github.com/rong958/rong-studio" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="text-decoration:none;">查看 GitHub 專案</a>
+          <span>🌐 <strong>純網頁完全體已啟動（免開 start.bat！）</strong>— 所有選題、錄音與 Google Flow 貼紙皆永久存在本機瀏覽器資料庫；點左側 <strong>📂 授權本機剪映草稿夾</strong> 後即可直接從網頁輸出剪映草稿。</span>
+          <button id="btnBannerBindDir" class="btn btn-sm btn-primary" type="button">📂 立即綁定剪映夾</button>
         </div>
 
         <!-- ==================== PAGE 1: 情報雷達 ==================== -->
@@ -351,7 +353,7 @@
                   <div id="exportResultTip" style="font-size: 12.5px;"></div>
                   <div id="exportResultPath" class="mono muted" style="font-size: 11.5px; word-break: break-all;"></div>
                   <div class="row-wrap">
-                    <button id="btnOpenDraftFolder" class="btn btn-sm" type="button">📂 開啟草稿資料夾</button>
+                    <button id="btnOpenDraftFolder" class="btn btn-sm" type="button">📂 開啟／重選草稿夾</button>
                     <button id="btnCopyPublishCopy" class="btn btn-sm" type="button">📋 複製標題與文案</button>
                   </div>
                 </div>
@@ -544,7 +546,14 @@
         <textarea id="setPersonaPrompt" class="textarea" rows="3"></textarea>
       </div>
 
-      <div class="row-between" style="justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border);">
+      <div class="row-between" style="padding-top: 8px; border-top: 1px solid var(--border);">
+        <div class="row-wrap">
+          <button id="btnExportBackup" class="btn btn-sm" type="button">⬇ 匯出備份 JSON</button>
+          <label class="btn btn-sm" style="cursor:pointer;">
+            ⬆ 匯入備份 / Orca 選題
+            <input id="importBackupInput" type="file" accept="application/json" class="hidden" />
+          </label>
+        </div>
         <button id="saveSettingsBtn" class="btn btn-primary" type="button">儲存設定</button>
       </div>
     </div>
@@ -552,6 +561,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script src="storage.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
