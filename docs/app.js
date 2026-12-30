@@ -745,6 +745,12 @@
     }
   }
 
+  function imageEngineLabel(eng) {
+    if (eng === "aistudio") return "🧪 Google AI Studio";
+    if (eng === "flow") return "🎬 Google Flow";
+    return "🍌 Nano Banana";
+  }
+
   // Shared image generator (supports Local backend + Cloud browser-direct Gemini Nano Banana when API key is set)
   async function requestImageGeneration({ prompt, useIp = true, emotion = "explain", aspectRatio = "1:1", saveKind = "images" }) {
     const engine = state.settings.image_engine || "nanobanana";
@@ -767,6 +773,19 @@
     const finalPrompt = useIp
       ? `嚴格保持參考圖的角色長相、髮型與服裝一致。角色固定設定：${state.ipProfile.style_prompt}。表情動作：${st?.pose || "自信講解"}。畫面需求：${prompt}。比例：${aspectRatio}，乾淨純白背景方便去背。`
       : prompt;
+
+    if (engine === "flow") {
+      const flowPrompt =
+        `[Google Flow · Ingredients 角色一致模式]\n${finalPrompt}\n（若用於 Veo 生成 B-roll 動態鏡頭：加入輕微鏡頭推進與自然微表情動態。）`;
+      return {
+        generated: false,
+        mode: "prompt_ready",
+        engine: "flow",
+        final_prompt: flowPrompt,
+        message:
+          "已組好 Google Flow 專用提示詞！點「複製提示詞」→ 開啟 Google Flow，把你的基準圖加進 Ingredients 後貼上，即可直接生成角色一致圖或 Veo 動態短片（免 API Key）！",
+      };
+    }
 
     const apiKey = (state.settings.gemini_api_key || "").trim();
     if (!apiKey) {
@@ -1051,17 +1070,24 @@
 
   async function generateAllIpStickers() {
     await saveIpProfile(true);
+    const engine = state.settings.image_engine || "nanobanana";
     const apiKey = (state.settings.gemini_api_key || "").trim();
-    if (!apiKey) {
+    if (engine === "flow" || !apiKey) {
       const listText = (state.ipProfile.stickers || [])
         .map((s) => `${s.label}：${s.pose}`)
         .join("\n");
+      const isFlow = engine === "flow";
       const batchPrompt =
+        (isFlow ? "[Google Flow · Ingredients 角色一致模式]\n" : "") +
         `請依據我上傳的個人 IP 卡通角色基準圖，保持臉型、髮型、服裝與畫風 100% 一致（${state.ipProfile.style_prompt}），幫我生成 6 張純白背景、無文字的影片角落情緒貼紙：\n` +
         listText;
       showIpPromptBanner(
-        "⚡ 尚未填入 API Key — 已組好 6 連貼紙一鍵提示詞",
-        "兩個用法：① 在右上角「⚙ 系統設定」填入免費 Google AI Studio API Key 後再按此鈕，就會自動一張張生完填進格子；② 或直接點右邊「一鍵複製提示詞」貼到反重力對話，讓我用內建 Nano Banana 直接幫你生 6 張並存進角色庫！",
+        isFlow
+          ? "🎬 Google Flow 6 連貼紙提示詞已就緒（免 API Key）"
+          : "⚡ 尚未填入 API Key — 已組好 6 連貼紙一鍵提示詞",
+        isFlow
+          ? "點「一鍵複製提示詞」→ 開啟 Google Flow，把你的基準圖加進 Ingredients 後貼上，即可免 API Key 生成同角色圖片或 Veo 動態貼紙！"
+          : "兩個用法：① 填免費 Google AI Studio API Key 後點此鈕自動生完 6 張；② 或直接點右邊「一鍵複製提示詞」貼到 Google Flow / AI Studio / 反重力對話免費生圖！",
         batchPrompt
       );
       toast("已組好 6 連貼紙批量提示詞！");
@@ -1111,8 +1137,7 @@
 
     $("statusAiEngine").textContent =
       s.ai_mode === "aistudio" ? "AI：Google AI Studio API" : "AI：Antigravity 反重力額度";
-    $("statusImgEngine").textContent =
-      s.image_engine === "aistudio" ? "生圖：🧪 Google AI Studio" : "生圖：🍌 Nano Banana";
+    $("statusImgEngine").textContent = `生圖：${imageEngineLabel(s.image_engine || "nanobanana")}`;
 
     document.querySelectorAll("#imgEngineChips .chip, #ipImgEngineChips .chip").forEach((c) => {
       c.classList.toggle("active", c.dataset.imgeng === (s.image_engine || "nanobanana"));
@@ -1375,7 +1400,7 @@
           saveCloudState();
         }
         syncSettingsUI();
-        toast(`生圖引擎已切換為：${c.dataset.imgeng === "nanobanana" ? "🍌 Nano Banana" : "🧪 Google AI Studio"}`);
+        toast(`生圖引擎已切換為：${imageEngineLabel(c.dataset.imgeng)}`);
       })
     );
     $("btnGenImage").addEventListener("click", generateImage);

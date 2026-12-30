@@ -270,6 +270,7 @@
                   <div class="chips" id="imgEngineChips">
                     <button class="chip active" data-imgeng="nanobanana">🍌 Nano Banana</button>
                     <button class="chip" data-imgeng="aistudio">🧪 Google AI Studio</button>
+                    <button class="chip" data-imgeng="flow">🎬 Google Flow</button>
                   </div>
                 </div>
 
@@ -293,7 +294,8 @@
                 <div class="row-wrap">
                   <button id="btnGenImage" class="btn btn-primary" type="button">⚡ 生成圖片 / 組合提示詞</button>
                   <button id="btnCopyImgPrompt" class="btn btn-sm" type="button">📋 複製完整提示詞</button>
-                  <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">開啟 AI Studio ↗</a>
+                  <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">AI Studio ↗</a>
+                  <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Google Flow ↗</a>
                 </div>
 
                 <div id="imgGenFeedback" class="muted" style="font-size: 12px;"></div>
@@ -369,6 +371,7 @@
               <div class="chips" id="ipImgEngineChips">
                 <button class="chip active" data-imgeng="nanobanana">🍌 Nano Banana</button>
                 <button class="chip" data-imgeng="aistudio">🧪 Google AI Studio</button>
+                <button class="chip" data-imgeng="flow">🎬 Google Flow</button>
               </div>
               <button id="btnCopyIpPrompt" class="btn" type="button">📋 複製角色固定詞</button>
               <button id="btnSaveIpProfile" class="btn btn-primary" type="button">💾 儲存角色設定</button>
@@ -380,7 +383,8 @@
               <strong id="ipGenBannerTitle">⚡ 角色生圖提示詞已準備好</strong>
               <div class="row-wrap">
                 <button id="btnCopyIpGenPrompt" class="btn btn-sm btn-primary" type="button">📋 一鍵複製提示詞</button>
-                <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">開啟 Google AI Studio ↗</a>
+                <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Google AI Studio ↗</a>
+                <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Google Flow ↗</a>
                 <button id="btnCloseIpBanner" class="btn btn-sm" type="button">關閉</button>
               </div>
             </div>
@@ -506,10 +510,11 @@
 
       <div class="grid-2">
         <div class="stack-sm">
-          <label style="font-weight: 600; font-size: 12.5px;">預設生圖引擎</label>
+          <label style="font-weight: 600; font-size: 12.5px;">預設生圖 / 素材引擎</label>
           <select id="setImageEngine" class="select">
             <option value="nanobanana">🍌 Nano Banana</option>
             <option value="aistudio">🧪 Google AI Studio</option>
+            <option value="flow">🎬 Google Flow (Veo / Ingredients)</option>
           </select>
         </div>
         <div class="stack-sm">

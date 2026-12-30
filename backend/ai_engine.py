@@ -254,6 +254,24 @@ def generate_image_asset(
             f"畫幅比例：{aspect_ratio}，構圖乾淨，適合自媒體封面或影片插圖。"
         )
 
+    if engine == "flow":
+        flow_prompt = (
+            f"[Google Flow · Ingredients 角色一致模式]\n"
+            f"{full_prompt}\n"
+            f"（若用於 Veo 生成 3-5 秒 B-roll 動態鏡頭：加入輕微鏡頭推進與角色微表情動態，保持畫面俐落不閃爍。）"
+        )
+        return {
+            "generated": False,
+            "mode": "prompt_ready",
+            "engine": "flow",
+            "final_prompt": flow_prompt,
+            "flow_url": "https://labs.google/fx/tools/flow",
+            "message": (
+                "已組好 Google Flow 專用提示詞！點「複製提示詞」並開啟 Google Flow，"
+                "把你的基準圖加入 Ingredients 後貼上即可直接生成圖片或 Veo 動態 B-roll（直接走 Google 訂閱額度，免 API Key）！"
+            ),
+        }
+
     if not api_key:
         return {
             "generated": False,
