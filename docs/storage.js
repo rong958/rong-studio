@@ -261,7 +261,80 @@ window.RongWeb = (() => {
     });
   }
 
-  function buildJianyingDraftFiles({ draftName, basePathStr, width, height, totalUs, videoMats, audioMats, textBlocks }) {
+  // Minimal pure-JS Store ZIP builder (zero dependencies, handles binary images/audio + UTF-8 filenames)
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function buildStoreZip(entries) {
+    // entries: [{ path: string, bytes: Uint8Array }]
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const entry of entries) {
+      const nameBytes = enc.encode(entry.path.replace(/\\/g, "/"));
+      const data = entry.bytes;
+      const crc = crc32(data);
+      const size = data.length;
+
+      const lh = new ArrayBuffer(30);
+      const lv = new DataView(lh);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true); // UTF-8 flag
+      lv.setUint16(8, 0, true); // STORE
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+
+      localParts.push(new Uint8Array(lh), nameBytes, data);
+
+      const ch = new ArrayBuffer(46);
+      const cv = new DataView(ch);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+
+      centralParts.push(new Uint8Array(ch), nameBytes);
+      offset += 30 + nameBytes.length + size;
+    }
+
+    const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+    const eocd = new ArrayBuffer(22);
+    const ev = new DataView(eocd);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+
+    return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: "application/zip" });
+  }
+
+  function buildJianyingDraftFiles({ draftName, basePathStr, width, height, totalUs, videoMats, stickerMats = [], audioMats, textBlocks }) {
     const draftId = genUuid();
     const nowUs = Date.now() * 1000;
     const tracks = [];
@@ -318,6 +391,41 @@ window.RongWeb = (() => {
       vCursor += vm.durationUs;
     }
     tracks.push({ id: genUuid(), type: "video", flag: 0, attribute: 0, segments: videoSegments });
+
+    // 2nd Video Overlay Track: Personal IP Transparent PNG Stickers in bottom-right corner
+    if (stickerMats.length) {
+      const overlaySegments = [];
+      for (const sm of stickerMats) {
+        const matId = genUuid();
+        matVideos.push({
+          id: matId,
+          type: "photo",
+          path: sm.absPath,
+          material_name: sm.name,
+          duration: sm.durationUs,
+          width: 512,
+          height: 512,
+          has_audio: false,
+        });
+        overlaySegments.push({
+          id: genUuid(),
+          material_id: matId,
+          source_timerange: { start: 0, duration: sm.durationUs },
+          target_timerange: { start: sm.startUs, duration: sm.durationUs },
+          speed: 1.0,
+          volume: 0.0,
+          visible: true,
+          clip: {
+            alpha: 1.0,
+            flip: { horizontal: false, vertical: false },
+            rotation: 0.0,
+            scale: { x: 0.28, y: 0.28 },
+            transform: { x: 0.65, y: -0.58 },
+          },
+        });
+      }
+      tracks.push({ id: genUuid(), type: "video", flag: 0, attribute: 0, segments: overlaySegments });
+    }
 
     const matAudios = [];
     const audioSegments = [];
@@ -410,14 +518,42 @@ window.RongWeb = (() => {
     return await resp.blob();
   }
 
+  async function getAudioDurationUs(blob) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const dur = await new Promise((resolve) => {
+        const a = new Audio();
+        a.preload = "metadata";
+        a.onloadedmetadata = () => {
+          const d = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+          resolve(d);
+        };
+        a.onerror = () => resolve(0);
+        a.src = url;
+      });
+      URL.revokeObjectURL(url);
+      return dur > 0 ? Math.round(dur * 1_000_000) : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   async function exportJianyingFromBrowser({ topic, ipProfile, settings, editor, aspectRatio, includeIpStickers }) {
-    const rootHandle = await getSavedJianyingDirectory();
+    let rootHandle = await getSavedJianyingDirectory();
+    // If no folder is bound yet in Chrome/Edge, prompt immediately so the user can directly write into JianyingPro Drafts!
+    if (!rootHandle && supportsDirectoryPicker()) {
+      try {
+        rootHandle = await pickJianyingDirectory();
+      } catch (_) {
+        rootHandle = null; // User cancelled picker -> cleanly fall back to full ZIP download with all assets!
+      }
+    }
+
     const width = aspectRatio === "9:16" ? 1080 : 1920;
     const height = aspectRatio === "9:16" ? 1920 : 1080;
     const draftName = safeDraftFolderName(topic.title);
     const subtitleBlocks = scriptToSubtitleBlocks(topic.script);
-    const totalUs = subtitleBlocks.reduce((acc, b) => acc + b.duration_us, 0) || 15_000_000;
-    const srtText = buildSrtText(subtitleBlocks);
+    let totalUs = subtitleBlocks.reduce((acc, b) => acc + b.duration_us, 0) || 15_000_000;
 
     const basePathStr = (
       editor === "capcut" ? settings.capcut_draft_dir : settings.jianying_draft_dir
@@ -427,120 +563,163 @@ window.RongWeb = (() => {
       ? `${basePathStr.replace(/[\\/]+$/, "")}${sep}${draftName}${sep}rong_studio_assets${sep}`
       : `${draftName}/rong_studio_assets/`;
 
-    // If user granted direct folder access (Chrome/Edge), write the REAL draft folder directly!
-    if (rootHandle && (await ensureDirPermission(rootHandle))) {
-      const draftDir = await rootHandle.getDirectoryHandle(draftName, { create: true });
-      const assetsDir = await draftDir.getDirectoryHandle("rong_studio_assets", { create: true });
+    // Always collect ALL real assets (voiceover, all B shots, cover, transparent IP stickers) for BOTH direct write AND ZIP export!
+    const assetFiles = []; // [{ name, blob }]
+    const audioMats = [];
+    const videoMats = [];
+    const stickerMats = [];
 
-      const audioMats = [];
-      const videoMats = [];
-      let stickerCount = 0;
-
-      // 1. Copy recorded/uploaded voiceover blob
-      if (topic.voiceover_blob_id) {
-        const rec = await getBlobRecord(topic.voiceover_blob_id);
-        if (rec?.blob) {
-          const fname = rec.filename || "voiceover.webm";
-          await writeFileToDir(assetsDir, fname, rec.blob);
-          audioMats.push({ name: fname, absPath: assetsAbsPrefix + fname, durationUs: totalUs });
-        }
+    // 1. Collect recorded/uploaded/TTS voiceover blob
+    if (topic.voiceover_blob_id) {
+      const rec = await getBlobRecord(topic.voiceover_blob_id);
+      if (rec?.blob) {
+        const realAudioUs = await getAudioDurationUs(rec.blob);
+        if (realAudioUs > totalUs) totalUs = realAudioUs;
+        const fname = rec.filename || "voiceover.webm";
+        assetFiles.push({ name: fname, blob: rec.blob });
+        audioMats.push({ name: fname, absPath: assetsAbsPrefix + fname, durationUs: realAudioUs || totalUs });
       }
-
-      // 2. Copy shot recordings / images & IP stickers
-      const shots = topic.shots || [];
-      const perShotUs = Math.max(3_000_000, Math.floor(totalUs / Math.max(shots.length, 1)));
-      const stickerMap = {};
-      for (const s of ipProfile.stickers || []) stickerMap[s.id] = s.image || "";
-
-      for (let i = 0; i < shots.length; i++) {
-        const sh = shots[i];
-        if (sh.blob_id) {
-          const rec = await getBlobRecord(sh.blob_id);
-          if (rec?.blob) {
-            const fname = `shot_${i + 1}_${rec.filename || "clip.mp4"}`;
-            await writeFileToDir(assetsDir, fname, rec.blob);
-            const isImg = (rec.type || "").startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(fname);
-            videoMats.push({
-              name: fname,
-              absPath: assetsAbsPrefix + fname,
-              type: isImg ? "photo" : "video",
-              durationUs: perShotUs,
-            });
-          }
-        } else if (sh.asset_file && sh.asset_file.startsWith("data:image/")) {
-          const blob = await dataUrlToBlob(sh.asset_file);
-          const fname = `shot_${i + 1}_ai.png`;
-          await writeFileToDir(assetsDir, fname, blob);
-          videoMats.push({ name: fname, absPath: assetsAbsPrefix + fname, type: "photo", durationUs: perShotUs });
-        }
-
-        if (includeIpStickers && sh.sticker && stickerMap[sh.sticker]?.startsWith("data:image/")) {
-          const blob = await dataUrlToBlob(stickerMap[sh.sticker]);
-          const fname = `ip_sticker_${i + 1}_${sh.sticker}.png`;
-          await writeFileToDir(assetsDir, fname, blob);
-          stickerCount++;
-        }
-      }
-
-      const { draftContent, draftMeta, draftFoldPath } = buildJianyingDraftFiles({
-        draftName,
-        basePathStr,
-        width,
-        height,
-        totalUs,
-        videoMats,
-        audioMats,
-        textBlocks: subtitleBlocks,
-      });
-
-      await writeFileToDir(draftDir, "draft_content.json", JSON.stringify(draftContent, null, 2));
-      await writeFileToDir(draftDir, "draft_meta_info.json", JSON.stringify(draftMeta, null, 2));
-      await writeFileToDir(draftDir, "subtitles.srt", srtText);
-      await writeFileToDir(
-        draftDir,
-        "rong_studio_manifest.json",
-        JSON.stringify({ project: "Rong Studio V1 Pure-Web", draftName, editor, aspectRatio, topic }, null, 2)
-      );
-
-      return {
-        wroteDirect: true,
-        draft_name: draftName,
-        draft_path: draftFoldPath,
-        tracks_summary: {
-          subtitles: subtitleBlocks.length,
-          videos_or_images: videoMats.length,
-          audios: audioMats.length,
-          ip_stickers: stickerCount,
-        },
-        tip: "🎉 純網頁直接寫入你的本機剪映草稿資料夾成功！現在打開剪映專業版就能直接看到新草稿！",
-      };
     }
 
-    // Fallback when no folder is bound yet: download subtitles.srt + draft_content.json directly!
-    const { draftContent } = buildJianyingDraftFiles({
+    // 2. Collect all B-section storyboard shots (videos OR AI generated images) + matching IP stickers
+    const shots = topic.shots || [];
+    const perShotUs = Math.max(3_000_000, Math.floor(totalUs / Math.max(shots.length, 1)));
+    const stickerMap = {};
+    for (const s of ipProfile.stickers || []) stickerMap[s.id] = s.image || "";
+
+    for (let i = 0; i < shots.length; i++) {
+      const sh = shots[i];
+      if (sh.blob_id) {
+        const rec = await getBlobRecord(sh.blob_id);
+        if (rec?.blob) {
+          const fname = `shot_${i + 1}_${rec.filename || "clip.mp4"}`;
+          assetFiles.push({ name: fname, blob: rec.blob });
+          const isImg = (rec.type || "").startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(fname);
+          videoMats.push({
+            name: fname,
+            absPath: assetsAbsPrefix + fname,
+            type: isImg ? "photo" : "video",
+            durationUs: perShotUs,
+          });
+        }
+      } else if (typeof sh.asset_file === "string" && sh.asset_file.startsWith("data:image/")) {
+        const blob = await dataUrlToBlob(sh.asset_file);
+        const ext = blob.type.includes("jpeg") ? "jpg" : "png";
+        const fname = `shot_${i + 1}_ai.${ext}`;
+        assetFiles.push({ name: fname, blob });
+        videoMats.push({
+          name: fname,
+          absPath: assetsAbsPrefix + fname,
+          type: "photo",
+          durationUs: perShotUs,
+        });
+      }
+
+      if (includeIpStickers && sh.sticker && typeof stickerMap[sh.sticker] === "string" && stickerMap[sh.sticker].startsWith("data:image/")) {
+        const blob = await dataUrlToBlob(stickerMap[sh.sticker]);
+        const fname = `ip_sticker_${i + 1}_${sh.sticker}.png`;
+        assetFiles.push({ name: fname, blob });
+        stickerMats.push({
+          name: fname,
+          absPath: assetsAbsPrefix + fname,
+          startUs: i * perShotUs,
+          durationUs: perShotUs,
+        });
+      }
+    }
+
+    // 3. Also include cover image in assets folder if generated
+    if (typeof topic.cover_file === "string" && topic.cover_file.startsWith("data:image/")) {
+      const cBlob = await dataUrlToBlob(topic.cover_file);
+      assetFiles.push({ name: "cover_image.png", blob: cBlob });
+    }
+
+    const srtText = buildSrtText(subtitleBlocks);
+    const { draftContent, draftMeta, draftFoldPath } = buildJianyingDraftFiles({
       draftName,
       basePathStr,
       width,
       height,
       totalUs,
-      videoMats: [],
-      audioMats: [],
+      videoMats,
+      stickerMats,
+      audioMats,
       textBlocks: subtitleBlocks,
     });
-    const dl = (name, text, type) => {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([text], { type }));
-      a.download = name;
-      a.click();
+    const draftContentStr = JSON.stringify(draftContent, null, 2);
+    const draftMetaStr = JSON.stringify(draftMeta, null, 2);
+    const manifestStr = JSON.stringify(
+      {
+        project: "Rong Studio V1",
+        draftName,
+        editor,
+        aspectRatio,
+        title: topic.title,
+        cover_text: topic.cover_text,
+        tracks_summary: {
+          subtitles: subtitleBlocks.length,
+          videos_or_images: videoMats.length,
+          audios: audioMats.length,
+          ip_stickers: stickerMats.length,
+        },
+      },
+      null,
+      2
+    );
+
+    const summary = {
+      subtitles: subtitleBlocks.length,
+      videos_or_images: videoMats.length,
+      audios: audioMats.length,
+      ip_stickers: stickerMats.length,
     };
-    dl(`${draftName}_subtitles.srt`, srtText, "text/plain;charset=utf-8");
-    dl(`${draftName}_draft_content.json`, JSON.stringify(draftContent, null, 2), "application/json");
+
+    // Path A: Write directly into the user's authorized JianyingPro Drafts folder!
+    if (rootHandle && (await ensureDirPermission(rootHandle))) {
+      const draftDir = await rootHandle.getDirectoryHandle(draftName, { create: true });
+      const assetsDir = await draftDir.getDirectoryHandle("rong_studio_assets", { create: true });
+
+      for (const af of assetFiles) {
+        await writeFileToDir(assetsDir, af.name, af.blob);
+      }
+      await writeFileToDir(draftDir, "draft_content.json", draftContentStr);
+      await writeFileToDir(draftDir, "draft_meta_info.json", draftMetaStr);
+      await writeFileToDir(draftDir, "subtitles.srt", srtText);
+      await writeFileToDir(draftDir, "rong_studio_manifest.json", manifestStr);
+
+      return {
+        wroteDirect: true,
+        draft_name: draftName,
+        draft_path: draftFoldPath,
+        tracks_summary: summary,
+        tip: "🎉 已將全部畫面分鏡、配音、透明IP貼紙與字幕直接寫入本機剪映草稿資料夾！現在打開剪映就能看到新草稿！",
+      };
+    }
+
+    // Path B: Download ONE complete .zip containing ALL shots, audio, stickers, draft JSON & SRT!
+    const enc = new TextEncoder();
+    const zipEntries = [
+      { path: `${draftName}/draft_content.json`, bytes: enc.encode(draftContentStr) },
+      { path: `${draftName}/draft_meta_info.json`, bytes: enc.encode(draftMetaStr) },
+      { path: `${draftName}/subtitles.srt`, bytes: enc.encode(srtText) },
+      { path: `${draftName}/rong_studio_manifest.json`, bytes: enc.encode(manifestStr) },
+    ];
+    for (const af of assetFiles) {
+      const buf = await af.blob.arrayBuffer();
+      zipEntries.push({ path: `${draftName}/rong_studio_assets/${af.name}`, bytes: new Uint8Array(buf) });
+    }
+    const zipBlob = buildStoreZip(zipEntries);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(zipBlob);
+    a.download = `${draftName}_剪映完整草稿包.zip`;
+    a.click();
+
     return {
       wroteDirect: false,
       draft_name: draftName,
-      draft_path: "（瀏覽器下載資料夾）",
-      tracks_summary: { subtitles: subtitleBlocks.length, videos_or_images: 0, audios: 0, ip_stickers: 0 },
-      tip: "已下載 subtitles.srt 與 draft_content.json！建議點左側「📂 授權剪映草稿夾」，下次點一下就會直接寫進剪映目錄。",
+      draft_path: `${draftName}_剪映完整草稿包.zip（解壓丟進剪映草稿資料夾即可）`,
+      tracks_summary: summary,
+      tip: "📦 已打包下載完整 .zip 草稿包（含全部畫面圖、配音、IP貼紙、字幕與剪映工程檔）！下次授權剪映資料夾可免解壓直接寫入。",
     };
   }
 
