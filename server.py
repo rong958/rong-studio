@@ -241,6 +241,7 @@ class RongStudioHandler(BaseHTTPRequestHandler):
                     use_ip_character=bool(body.get("use_ip_character", True)),
                     emotion=body.get("emotion", "explain"),
                     aspect_ratio=body.get("aspect_ratio", "16:9"),
+                    save_kind=body.get("save_kind", "images"),
                 )
                 self._send_json(res)
                 return

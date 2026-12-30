@@ -363,25 +363,45 @@
           <div class="page-head">
             <div>
               <h1 class="page-title">④ 個人 IP 卡通角色庫</h1>
-              <p class="page-desc">不露臉博主的視覺辨識核心：固定角色基準圖＋6 張常用情緒貼紙，自動套用到封面與剪映草稿</p>
+              <p class="page-desc">上傳基準圖後，可直接按「AI 生成」產出同角色 6 連情緒貼紙，自動套用到封面與剪映草稿</p>
             </div>
             <div class="row-wrap">
-              <button id="btnCopyIpPrompt" class="btn" type="button">📋 複製角色固定提示詞</button>
+              <div class="chips" id="ipImgEngineChips">
+                <button class="chip active" data-imgeng="nanobanana">🍌 Nano Banana</button>
+                <button class="chip" data-imgeng="aistudio">🧪 Google AI Studio</button>
+              </div>
+              <button id="btnCopyIpPrompt" class="btn" type="button">📋 複製角色固定詞</button>
               <button id="btnSaveIpProfile" class="btn btn-primary" type="button">💾 儲存角色設定</button>
             </div>
+          </div>
+
+          <div id="ipGenResultBanner" class="banner-info hidden" style="flex-direction: column; align-items: stretch; gap: 8px;">
+            <div class="row-between">
+              <strong id="ipGenBannerTitle">⚡ 角色生圖提示詞已準備好</strong>
+              <div class="row-wrap">
+                <button id="btnCopyIpGenPrompt" class="btn btn-sm btn-primary" type="button">📋 一鍵複製提示詞</button>
+                <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">開啟 Google AI Studio ↗</a>
+                <button id="btnCloseIpBanner" class="btn btn-sm" type="button">關閉</button>
+              </div>
+            </div>
+            <div id="ipGenBannerDesc" class="muted" style="font-size: 12px;"></div>
+            <pre id="ipGenPromptPreview" class="card mono" style="margin: 0; padding: 10px; font-size: 11.5px; white-space: pre-wrap; max-height: 150px; overflow-y: auto;"></pre>
           </div>
 
           <div class="split-ip">
             <div class="card stack-md">
               <div class="row-between">
                 <strong>角色主基準圖（Reference）</strong>
-                <label class="btn btn-sm btn-soft" style="cursor:pointer;">
-                  上傳基準圖
-                  <input id="ipRefFileInput" type="file" accept="image/*" class="hidden" />
-                </label>
+                <div class="row-wrap">
+                  <button id="btnGenIpBase" class="btn btn-sm btn-primary" type="button">⚡ AI 生成基準圖</button>
+                  <label class="btn btn-sm btn-soft" style="cursor:pointer;">
+                    上傳基準圖
+                    <input id="ipRefFileInput" type="file" accept="image/*" class="hidden" />
+                  </label>
+                </div>
               </div>
               <div id="ipRefPreview" class="preview-img-box" style="height: 240px;">
-                尚未上傳主基準圖（可用反重力 Nano Banana 生完直接上傳）
+                尚未上傳主基準圖（可上傳參考圖，或點上方「⚡ AI 生成基準圖」）
               </div>
               <div class="stack-sm">
                 <label style="font-weight: 600; font-size: 13px;">角色名稱</label>
@@ -395,8 +415,11 @@
 
             <div class="card stack-md">
               <div class="row-between">
-                <strong>6 連常用情緒貼紙包（剪映自動插入用）</strong>
-                <span class="muted" style="font-size: 12px;">點擊任意卡片上傳貼紙圖</span>
+                <div>
+                  <strong>6 連常用情緒貼紙包（剪映自動插入用）</strong>
+                  <div class="muted" style="font-size: 12px;">上傳基準圖後，可點單張「⚡ 生成」或直接一鍵生成全部 6 張</div>
+                </div>
+                <button id="btnGenAllStickers" class="btn btn-sm btn-primary" type="button">⚡ 一鍵生成 6 連貼紙</button>
               </div>
               <div id="ipStickersGrid" class="grid-3"></div>
             </div>

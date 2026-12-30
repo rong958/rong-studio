@@ -745,11 +745,100 @@
     }
   }
 
+  // Shared image generator (supports Local backend + Cloud browser-direct Gemini Nano Banana when API key is set)
+  async function requestImageGeneration({ prompt, useIp = true, emotion = "explain", aspectRatio = "1:1", saveKind = "images" }) {
+    const engine = state.settings.image_engine || "nanobanana";
+    if (state.isLocal) {
+      return await api("/api/images/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          engine,
+          use_ip_character: useIp,
+          emotion,
+          aspect_ratio: aspectRatio,
+          save_kind: saveKind,
+        }),
+      });
+    }
+
+    const st = (state.ipProfile.stickers || []).find((s) => s.id === emotion);
+    const finalPrompt = useIp
+      ? `嚴格保持參考圖的角色長相、髮型與服裝一致。角色固定設定：${state.ipProfile.style_prompt}。表情動作：${st?.pose || "自信講解"}。畫面需求：${prompt}。比例：${aspectRatio}，乾淨純白背景方便去背。`
+      : prompt;
+
+    const apiKey = (state.settings.gemini_api_key || "").trim();
+    if (!apiKey) {
+      return {
+        generated: false,
+        mode: "prompt_ready",
+        engine,
+        final_prompt: finalPrompt,
+        message:
+          "目前尚未填入 Google AI Studio API Key（零成本免綁卡可到 aistudio.google.com 領取）。" +
+          "你可以直接點「一鍵複製提示詞」貼到反重力對話（用內建 Nano Banana 直接幫你生圖），或在右上角 ⚙ 系統設定填入免費 Key 後即可在網頁內直接一鍵出圖！",
+      };
+    }
+
+    // Browser-direct Gemini Nano Banana image generation in Cloud mode!
+    const parts = [{ text: finalPrompt }];
+    const refImg = state.ipProfile.reference_image || "";
+    if (useIp && refImg.startsWith("data:image/")) {
+      const match = refImg.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (match) {
+        parts.unshift({ inlineData: { mimeType: match[1], data: match[2] } });
+      }
+    }
+    const modelName = engine === "nanobanana" ? "gemini-2.5-flash-image" : "gemini-2.5-flash-image";
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+          }),
+        }
+      );
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+      let dataUrl = "";
+      for (const cand of data.candidates || []) {
+        for (const p of cand?.content?.parts || []) {
+          const inline = p.inlineData || p.inline_data;
+          if (inline?.data) {
+            const mime = inline.mimeType || inline.mime_type || "image/png";
+            dataUrl = `data:${mime};base64,${inline.data}`;
+            break;
+          }
+        }
+      }
+      if (!dataUrl) throw new Error("模型未回傳圖片，請檢查模型權限或額度");
+      return {
+        generated: true,
+        engine: `${engine} (${modelName})`,
+        file_url: dataUrl,
+        relative_path: dataUrl,
+        final_prompt: finalPrompt,
+      };
+    } catch (err) {
+      return {
+        generated: false,
+        mode: "prompt_ready",
+        engine,
+        final_prompt: finalPrompt,
+        message: `線上直連生圖失敗（${err.message}）。已組好完整提示詞，可一鍵複製到反重力或 Google AI Studio 生成！`,
+      };
+    }
+  }
+
   // Image generation (Nano Banana / Google AI Studio switcher)
   async function generateImage() {
     const prompt = $("imgPromptInput").value.trim();
     if (!prompt) return toast("請先輸入畫面描述");
-    const engine = state.settings.image_engine || "nanobanana";
     const useIp = $("chkUseIpRef").checked;
     const emotion = $("imgEmotionSelect").value;
     const ratio = document.querySelector("input[name='exportRatio']:checked")?.value || "16:9";
@@ -758,24 +847,7 @@
     btn.textContent = "處理中...";
 
     try {
-      let res;
-      if (state.isLocal) {
-        res = await api("/api/images/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt, engine, use_ip_character: useIp, emotion, aspect_ratio: ratio }),
-        });
-      } else {
-        const st = (state.ipProfile.stickers || []).find((s) => s.id === emotion);
-        const finalPrompt = useIp
-          ? `角色固定設定：${state.ipProfile.style_prompt}。表情動作：${st?.pose || "自信講解"}。主題場景：${prompt}。比例：${ratio}。`
-          : prompt;
-        res = {
-          generated: false,
-          final_prompt: finalPrompt,
-          message: "已組好帶個人 IP 一致性的完整提示詞！點「📋 複製完整提示詞」即可貼到反重力（內建 Nano Banana）或 Google AI Studio 生成。",
-        };
-      }
+      const res = await requestImageGeneration({ prompt, useIp, emotion, aspectRatio: ratio, saveKind: "images" });
 
       state.lastGenPrompt = res.final_prompt || prompt;
       if (res.generated && res.file_url) {
@@ -862,18 +934,28 @@
       .map((st, idx) => {
         const imgHtml = st.image
           ? `<img src="${escapeHtml(st.image.startsWith("data:") || st.image.startsWith("/uploads/") ? st.image : `/uploads/${st.image}`)}" alt="${escapeHtml(st.label)}" />`
-          : `<span>[ 點此上傳 ]</span>`;
+          : `<span>[ 尚未生成 ]</span>`;
         return `
         <div class="card stack-sm" style="padding: 10px; background: var(--bg);">
-          <label class="preview-img-box" style="height: 104px; cursor: pointer;">
+          <div class="preview-img-box" style="height: 112px;">
             ${imgHtml}
-            <input type="file" accept="image/*" class="hidden" data-sticker-idx="${idx}" />
-          </label>
+          </div>
           <div style="font-weight: 700; font-size: 12.5px;">${escapeHtml(st.label)}</div>
-          <div class="muted" style="font-size: 11.5px;">${escapeHtml(st.pose)}</div>
+          <div class="muted" style="font-size: 11.5px; min-height: 32px;">${escapeHtml(st.pose)}</div>
+          <div class="row-wrap" style="gap: 6px; margin-top: 2px;">
+            <button type="button" class="btn btn-sm btn-primary" style="flex:1;" data-gen-sticker="${idx}">⚡ AI 生成</button>
+            <label class="btn btn-sm" style="cursor: pointer;">
+              上傳
+              <input type="file" accept="image/*" class="hidden" data-sticker-idx="${idx}" />
+            </label>
+          </div>
         </div>`;
       })
       .join("");
+
+    grid.querySelectorAll("[data-gen-sticker]").forEach((btn) =>
+      btn.addEventListener("click", () => generateIpSticker(Number(btn.dataset.genSticker), btn))
+    );
 
     grid.querySelectorAll("[data-sticker-idx]").forEach((inp) =>
       inp.addEventListener("change", async (e) => {
@@ -887,6 +969,117 @@
         toast(`已更新貼紙：${state.ipProfile.stickers[idx].label}`);
       })
     );
+  }
+
+  function showIpPromptBanner(title, desc, promptText) {
+    state.lastIpGenPrompt = promptText;
+    $("ipGenBannerTitle").textContent = title;
+    $("ipGenBannerDesc").textContent = desc;
+    $("ipGenPromptPreview").textContent = promptText;
+    $("ipGenResultBanner").classList.remove("hidden");
+  }
+
+  async function generateIpBaseImage() {
+    await saveIpProfile(true);
+    const btn = $("btnGenIpBase");
+    btn.disabled = true;
+    btn.textContent = "生成中...";
+    try {
+      const style = state.ipProfile.style_prompt || "2D 扁平科技感卡通插畫大學生角色";
+      const res = await requestImageGeneration({
+        prompt: `個人自媒體 IP 卡通角色主基準設定圖（半身正面、表情友善自然、乾淨純白背景）：${style}`,
+        useIp: false,
+        emotion: "explain",
+        aspectRatio: "1:1",
+        saveKind: "ip",
+      });
+      if (res.generated && res.file_url) {
+        state.ipProfile.reference_image = res.relative_path || res.file_url;
+        await saveIpProfile(true);
+        renderIpPage();
+        $("ipGenResultBanner").classList.add("hidden");
+        toast("✓ 個人 IP 主基準圖已生成並自動套用！");
+      } else {
+        showIpPromptBanner("🍌 基準圖提示詞已準備好（尚未填入 API Key）", res.message, res.final_prompt);
+        toast("請填入免費 Google AI Studio API Key，或點上方複製提示詞貼回反重力生成！");
+      }
+    } catch (e) {
+      toast("基準圖生成失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "⚡ AI 生成基準圖";
+    }
+  }
+
+  async function generateIpSticker(idx, btnEl) {
+    await saveIpProfile(true);
+    const st = state.ipProfile.stickers[idx];
+    if (!st) return;
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "生成中...";
+    }
+    try {
+      const res = await requestImageGeneration({
+        prompt: `根據我上傳的個人 IP 參考圖，畫一張「${st.label}」情緒貼紙：${st.pose}。半身 Q 版卡通貼紙風格、純白乾淨背景、無文字、適合放在影片角落。`,
+        useIp: true,
+        emotion: st.id,
+        aspectRatio: "1:1",
+        saveKind: "ip",
+      });
+      if (res.generated && res.file_url) {
+        state.ipProfile.stickers[idx].image = res.relative_path || res.file_url;
+        await saveIpProfile(true);
+        renderIpPage();
+        toast(`✓ 已生成貼紙：${st.label}`);
+        return true;
+      } else {
+        showIpPromptBanner(`🍌「${st.label}」生圖提示詞已就緒`, res.message, res.final_prompt);
+        toast("未填 API Key：已為你組好基準圖一致性提示詞，可直接複製使用！");
+        return false;
+      }
+    } catch (e) {
+      toast(`生成失敗：${e.message}`);
+      return false;
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = "⚡ AI 生成";
+      }
+    }
+  }
+
+  async function generateAllIpStickers() {
+    await saveIpProfile(true);
+    const apiKey = (state.settings.gemini_api_key || "").trim();
+    if (!apiKey) {
+      const listText = (state.ipProfile.stickers || [])
+        .map((s) => `${s.label}：${s.pose}`)
+        .join("\n");
+      const batchPrompt =
+        `請依據我上傳的個人 IP 卡通角色基準圖，保持臉型、髮型、服裝與畫風 100% 一致（${state.ipProfile.style_prompt}），幫我生成 6 張純白背景、無文字的影片角落情緒貼紙：\n` +
+        listText;
+      showIpPromptBanner(
+        "⚡ 尚未填入 API Key — 已組好 6 連貼紙一鍵提示詞",
+        "兩個用法：① 在右上角「⚙ 系統設定」填入免費 Google AI Studio API Key 後再按此鈕，就會自動一張張生完填進格子；② 或直接點右邊「一鍵複製提示詞」貼到反重力對話，讓我用內建 Nano Banana 直接幫你生 6 張並存進角色庫！",
+        batchPrompt
+      );
+      toast("已組好 6 連貼紙批量提示詞！");
+      return;
+    }
+
+    const btn = $("btnGenAllStickers");
+    btn.disabled = true;
+    let okCount = 0;
+    for (let i = 0; i < state.ipProfile.stickers.length; i++) {
+      btn.textContent = `生成中 (${i + 1}/${state.ipProfile.stickers.length})...`;
+      const ok = await generateIpSticker(i);
+      if (ok) okCount++;
+      else break;
+    }
+    btn.disabled = false;
+    btn.textContent = "⚡ 一鍵生成 6 連貼紙";
+    if (okCount > 0) toast(`批量生成完成！成功生成 ${okCount} 張情緒貼紙！`);
   }
 
   async function saveIpProfile(silent = false) {
@@ -921,7 +1114,7 @@
     $("statusImgEngine").textContent =
       s.image_engine === "aistudio" ? "生圖：🧪 Google AI Studio" : "生圖：🍌 Nano Banana";
 
-    document.querySelectorAll("#imgEngineChips .chip").forEach((c) => {
+    document.querySelectorAll("#imgEngineChips .chip, #ipImgEngineChips .chip").forEach((c) => {
       c.classList.toggle("active", c.dataset.imgeng === (s.image_engine || "nanobanana"));
     });
   }
@@ -1168,8 +1361,8 @@
       }
     });
 
-    // Image engine switcher
-    $("imgEngineChips").querySelectorAll(".chip").forEach((c) =>
+    // Image engine switcher (synced between Studio & IP pages)
+    document.querySelectorAll("#imgEngineChips .chip, #ipImgEngineChips .chip").forEach((c) =>
       c.addEventListener("click", async () => {
         state.settings.image_engine = c.dataset.imgeng;
         if (state.isLocal) {
@@ -1234,8 +1427,16 @@
       state.ipProfile.reference_image = uploaded.relative_path || uploaded.file_url;
       await saveIpProfile(true);
       renderIpPage();
-      toast("個人 IP 基準圖已更新！");
+      toast("個人 IP 基準圖已上傳！現在可以點右側「⚡ 一鍵生成 6 連貼紙」或單張「⚡ AI 生成」！");
     });
+    $("btnGenIpBase").addEventListener("click", generateIpBaseImage);
+    $("btnGenAllStickers").addEventListener("click", generateAllIpStickers);
+    $("btnCopyIpGenPrompt").addEventListener("click", async () => {
+      if (!state.lastIpGenPrompt) return;
+      await navigator.clipboard.writeText(state.lastIpGenPrompt);
+      toast("已複製完整生圖提示詞！");
+    });
+    $("btnCloseIpBanner").addEventListener("click", () => $("ipGenResultBanner").classList.add("hidden"));
     $("btnSaveIpProfile").addEventListener("click", () => saveIpProfile(false));
     $("btnCopyIpPrompt").addEventListener("click", async () => {
       await navigator.clipboard.writeText($("ipStylePromptInput").value.trim());

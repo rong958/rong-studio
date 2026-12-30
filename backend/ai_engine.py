@@ -227,6 +227,7 @@ def generate_image_asset(
     use_ip_character: bool = True,
     emotion: str = "explain",
     aspect_ratio: str = "16:9",
+    save_kind: str = "images",
 ) -> Dict[str, Any]:
     """
     Generate image using either:
@@ -267,11 +268,11 @@ def generate_image_asset(
             ),
         }
 
-    # Build parts (optionally attach IP reference image for Nano Banana consistency)
+    # Build parts (optionally attach IP reference image for Gemini/Nano Banana consistency)
     parts = [{"text": full_prompt}]
-    ref_rel = ip_profile.get("reference_image", "")
-    if use_ip_character and ref_rel and engine == "nanobanana":
-        ref_path = UPLOADS_DIR / ref_rel.lstrip("/\\")
+    ref_rel = (ip_profile.get("reference_image") or "").replace("/uploads/", "").lstrip("/\\")
+    if use_ip_character and ref_rel:
+        ref_path = UPLOADS_DIR / ref_rel
         if ref_path.exists() and ref_path.is_file():
             b64 = base64.b64encode(ref_path.read_bytes()).decode("ascii")
             mime = "image/png" if ref_path.suffix.lower() == ".png" else "image/jpeg"
@@ -328,15 +329,17 @@ def generate_image_asset(
             if not img_bytes:
                 raise RuntimeError("模型未回傳圖片數據，請確認模型名稱或額度。")
 
+        target_kind = "ip" if save_kind == "ip" else "images"
         filename = f"gen_{engine}_{uuid.uuid4().hex[:8]}{ext}"
-        out_path = UPLOADS_DIR / "images" / filename
+        out_path = UPLOADS_DIR / target_kind / filename
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_bytes(img_bytes)
-        rel_url = f"/uploads/images/{filename}"
+        rel_url = f"/uploads/{target_kind}/{filename}"
         return {
             "generated": True,
             "engine": f"{engine} ({model_name})",
             "file_url": rel_url,
-            "relative_path": f"images/{filename}",
+            "relative_path": f"{target_kind}/{filename}",
             "final_prompt": full_prompt,
         }
     except Exception as e:
