@@ -331,9 +331,11 @@ button, input, textarea, select {
 }
 
 .resizable-card {
+  display: flex;
+  flex-direction: column;
   resize: vertical;
   overflow: auto;
-  min-height: 180px;
+  min-height: 200px;
 }
 
 .card-expanded {
@@ -341,17 +343,26 @@ button, input, textarea, select {
 }
 
 .teleprompter-box {
+  flex: 1 1 auto;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 14px 16px;
   min-height: 220px;
-  height: 250px;
-  resize: vertical;
   overflow-y: auto;
   font-size: 16px;
   line-height: 1.85;
   white-space: pre-wrap;
+}
+
+.grow-preview {
+  flex: 1 1 auto;
+  min-height: 200px;
+}
+
+.style-card-active {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
 }
 
 .shot-thumb {

@@ -40,7 +40,53 @@
     recSeconds: 0,
     tpFontSize: 16,
     tpScrollTimer: null,
+    styles: [],
+    activeStyleId: "style_cel_tech",
+    selectedStyleId: "style_cel_tech",
   };
+
+  const DEFAULT_STYLES = [
+    {
+      id: "style_cel_tech",
+      name: "⚡ 賽璐璐科技動畫風",
+      tags: "AI工具實測、不露臉科技、高點擊",
+      palette: "深海藍 #0F172A + 科技青 #06B6D4 + 亮黃 #FACC15 + 純白高光",
+      negative: "禁止寫實照片質感、禁止 3D 寫實皮膚、禁止亂碼文字、禁止畫面雜亂",
+      bible:
+        "現代日系 2D 賽璐璐動畫影集風格：均勻俐落的 2px 深炭灰描邊、兩層硬邊賽璐璐陰影、乾淨科技感漸層背景與微發光全息 UI 元素，人物表情生動有張力，構圖留出上下安全區。",
+      anchor_image: "",
+    },
+    {
+      id: "style_kurzgesagt",
+      name: "🖍️ 扁平幾何科普動畫風",
+      tags: "知識解說、原理科普、YouTube爆款",
+      palette: "深靛紫 #1E1B4B + 霓虹青 #22D3EE + 珊瑚橘 #FB7185 + 暖黃 #FDE047",
+      negative: "禁止黑色粗描邊、禁止寫實紋理、禁止複雜文字、禁止暗沉灰濛",
+      bible:
+        "Kurzgesagt 風格極簡無邊線扁平向量動畫：純幾何圓潤造型、高飽和撞色漸層、發光點點星塵與流暢視覺隱喻圖表，適合一眼看懂抽象 AI 概念與數據對比。",
+      anchor_image: "",
+    },
+    {
+      id: "style_warm_comic",
+      name: "📒 暖系大學生漫畫日常風",
+      tags: "自學日記、宿舍日常、副業故事",
+      palette: "暖米白 #FFFBEB + 丹寧藍 #2563EB + 橘紅 #F97316 + 柔和木色",
+      negative: "禁止冰冷賽博暗黑、禁止過度誇張恐怖臉、禁止模糊雜點",
+      bible:
+        "治癒系輕漫畫動畫風格：柔和手繪感線條、微紙紋水彩平塗質感、大學宿舍書桌與筆電咖啡生活細節，親切有共鳴，像跟同學面對面聊天講故事。",
+      anchor_image: "",
+    },
+    {
+      id: "style_whiteboard_neon",
+      name: "🖤 黑白手繪線稿＋螢光點綴",
+      tags: "思維拆解、賺錢邏輯、高完播率",
+      palette: "純白紙底 #FFFFFF + 炭黑墨線 #111827 + 螢光黃 #FACC15 + 強調紅 #EF4444",
+      negative: "禁止全彩複雜背景、禁止寫實人物、禁止雜亂陰影",
+      bible:
+        "極簡手繪白板漫畫動畫風：乾淨純白背景、俐落馬克筆黑色線條與極簡 Q 版人物，只用螢光黃與紅色高亮最關鍵的 1 個核心道具或箭頭，視覺極度聚焦。",
+      anchor_image: "",
+    },
+  ];
 
   const DEFAULT_DATA = {
     radarItems: [
@@ -174,6 +220,8 @@
       topics: state.topics,
       settings: state.settings,
       ipProfile: state.ipProfile,
+      styles: state.styles,
+      activeStyleId: state.activeStyleId,
     };
     try {
       if (window.RongWeb) {
@@ -196,12 +244,32 @@
         state.topics = parsed.topics || DEFAULT_DATA.topics;
         state.settings = { ...state.settings, ...(parsed.settings || {}) };
         state.ipProfile = { ...state.ipProfile, ...(parsed.ipProfile || {}) };
+        state.styles = Array.isArray(parsed.styles) && parsed.styles.length ? parsed.styles : structuredClone(DEFAULT_STYLES);
+        state.activeStyleId = parsed.activeStyleId || state.styles[0].id;
+        state.selectedStyleId = state.activeStyleId;
         migrateDeprecatedModels();
         return;
       }
     } catch (_) {}
     state.radarItems = structuredClone(DEFAULT_DATA.radarItems);
     state.topics = structuredClone(DEFAULT_DATA.topics);
+    state.styles = structuredClone(DEFAULT_STYLES);
+    state.activeStyleId = state.styles[0].id;
+    state.selectedStyleId = state.activeStyleId;
+  }
+
+  function getActiveStyle() {
+    return state.styles.find((s) => s.id === state.activeStyleId) || state.styles[0] || DEFAULT_STYLES[0];
+  }
+
+  function buildStyleBibleBlock(styleObj) {
+    if (!styleObj) return "";
+    return (
+      `【全片強制視覺一致性聖經：${styleObj.name}】\n` +
+      `- 畫風與線條光影：${styleObj.bible}\n` +
+      `- 固定色盤：${styleObj.palette}\n` +
+      `- 嚴格禁止事項：${styleObj.negative}\n`
+    );
   }
 
   // ==================== Direct Google Gemini API Calls ====================
@@ -231,18 +299,50 @@
     return { parsed: JSON.parse(match[0]), model };
   }
 
-  async function callGeminiImage({ prompt, referenceDataUrl = "", modelOverride = "" }) {
+  async function callGeminiVisionJson(prompt, imageDataUrl) {
+    const key = requireApiKey();
+    if (!key) throw new Error("尚未設定 Gemini API Key");
+    const model = (state.settings.gemini_model || "gemini-helium").trim();
+    const parts = [{ text: prompt }];
+    if (imageDataUrl && imageDataUrl.startsWith("data:image/")) {
+      const m = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (m) parts.unshift({ inlineData: { mimeType: m[1], data: m[2] } });
+    }
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.4, responseMimeType: "application/json" },
+        }),
+      }
+    );
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+    const txt = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+    const match = txt.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("視覺模型未回傳合法 JSON");
+    return JSON.parse(match[0]);
+  }
+
+  async function callGeminiImage({ prompt, referenceDataUrl = "", referenceDataUrls = [], modelOverride = "" }) {
     const key = requireApiKey();
     if (!key) throw new Error("尚未設定 Gemini API Key");
     const model = (modelOverride || state.settings.image_model || "gemini-nano-banana-2.1").trim();
 
-    const parts = [{ text: prompt }];
-    if (referenceDataUrl && referenceDataUrl.startsWith("data:image/")) {
-      const m = referenceDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
-      if (m) {
-        parts.unshift({ inlineData: { mimeType: m[1], data: m[2] } });
-      }
+    const parts = [];
+    const allRefs = [...referenceDataUrls];
+    if (referenceDataUrl) allRefs.push(referenceDataUrl);
+    const seen = new Set();
+    for (const ref of allRefs) {
+      if (!ref || seen.has(ref) || !ref.startsWith("data:image/")) continue;
+      seen.add(ref);
+      const m = ref.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
     }
+    parts.push({ text: prompt });
 
     const resp = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
@@ -294,6 +394,7 @@
     });
     if (page === "studio") renderStudio();
     if (page === "ip") renderIpPage();
+    if (page === "styles") renderStylesPage();
   }
 
   // ==================== Page 1: Radar ====================
@@ -610,8 +711,9 @@
         <td><input class="input" style="padding:4px 6px;" data-shot-idx="${i}" data-shot-field="time_range" value="${escapeHtml(sh.time_range || "")}" /></td>
         <td>
           <select class="select" style="padding:4px 6px;" data-shot-idx="${i}" data-shot-field="type">
-            <option value="實操錄屏" ${sh.type === "實操錄屏" ? "selected" : ""}>實操錄屏</option>
+            <option value="動畫分鏡" ${sh.type === "動畫分鏡" ? "selected" : ""}>動畫分鏡</option>
             <option value="AI配圖" ${sh.type === "AI配圖" ? "selected" : ""}>AI配圖</option>
+            <option value="實操錄屏" ${sh.type === "實操錄屏" ? "selected" : ""}>實操錄屏</option>
             <option value="動效卡片" ${sh.type === "動效卡片" ? "selected" : ""}>動效卡片</option>
           </select>
         </td>
@@ -666,14 +768,17 @@
     btn.textContent = "Gemini 專業編劇中...";
     try {
       const persona = state.settings.persona_prompt || "";
-      const styleMode = $("scriptSkillSelect")?.value || "viral_hook";
+      const styleMode = $("scriptSkillSelect")?.value || "cartoon_anim";
+      const activeStyle = getActiveStyle();
       const styleRules = {
+        cartoon_anim:
+          `採用【全動畫／卡通解說短片架構（無需錄屏、5-6格連貫動畫分鏡）】：全程用生動的卡通故事畫面＋視覺隱喻講解！每格分鏡 type 統一填「動畫分鏡」，並嚴格遵守目前選用的風格聖經「${activeStyle.name}」，每格 visual_prompt 必須標註與上一格的場景連貫性與固定主角動作，讓整支片像一部連貫動畫。`,
         viral_hook:
           "採用【爆款痛點實測架構 (ShortVideo-AI + Vyral 5拍留存法)】：0-3秒直接拋出強反差結果或大學生痛點鉤子（絕不說廢話開場），3-15秒放大傳統做法有多浪費時間，15-55秒分 3 步直給核心實操（每 10 秒埋一個小反轉/視覺刺激），55-75秒秀出成果前後對比，75-85秒用低門檻福利引導留言收藏。",
         tutorial_step:
           "採用【高收藏實操教學架構】：0-3秒先展示最終做好的驚豔成果畫面，3-15秒一句話說明「免費/0基礎/幾分鐘搞定」，15-65秒精準拆解 3 個傻瓜步驟（每步一句口語人話＋具體畫面指令），65-80秒總結 1 個最容易踩的坑並引導收藏照做。",
         money_case:
-          "採用【大學生副業變現拆解架構】：0-3秒用具體省錢或接單變現數字鉤住注意力，3-20秒講清楚「為什麼別人願意付錢買這個 AI 服務/效率」，20-60秒螢幕實操拆解整個交付流程與工具鏈，60-85秒誠實給出新手門檻與避雷建議，引導評論區領工具清單。",
+          "採用【大學生副業變現拆解架構】：0-3秒用具體省錢或接單變現數字鉤住注意力，3-20秒講清楚「為什麼別人願意付錢買這個 AI 服務/效率」，20-60秒拆解整個交付流程與工具鏈，60-85秒誠實給出新手門檻與避雷建議，引導評論區領工具清單。",
       }[styleMode];
 
       let prompt = "";
@@ -761,6 +866,15 @@
       $("tlAudio").classList.remove("highlight");
     }
 
+    // Sync Studio Style selector dropdown
+    const styleSel = $("studioStyleSelect");
+    if (styleSel) {
+      styleSel.innerHTML = state.styles
+        .map((st) => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.name)}</option>`)
+        .join("");
+      styleSel.value = state.activeStyleId;
+    }
+
     const wrap = $("studioShotUploads");
     const shots = cur.shots || [];
     wrap.innerHTML = shots
@@ -783,6 +897,7 @@
         </div>
         <div class="row-wrap">
           <button type="button" class="btn btn-sm btn-soft" data-gen-shot-img="${i}">⚡ AI 生本段圖</button>
+          ${isImgData ? `<button type="button" class="btn btn-sm" data-save-shot-style="${i}" title="將此圖存進風格知識庫">⭐ 存風格</button>` : ""}
           <label class="btn btn-sm" style="cursor:pointer;">
             上傳
             <input type="file" accept="video/*,image/*" class="hidden" data-shot-upload="${i}" />
@@ -795,6 +910,12 @@
 
     wrap.querySelectorAll("[data-gen-shot-img]").forEach((btn) =>
       btn.addEventListener("click", () => generateShotImage(Number(btn.dataset.genShotImg), btn))
+    );
+    wrap.querySelectorAll("[data-save-shot-style]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const sh = cur.shots[Number(btn.dataset.saveShotStyle)];
+        if (sh?.asset_file) saveImageToStyleVault(sh.asset_file, `${cur.title.slice(0, 10)} 動畫風格`);
+      })
     );
     wrap.querySelectorAll("[data-clear-shot]").forEach((btn) =>
       btn.addEventListener("click", async () => {
@@ -993,43 +1114,320 @@
     }
   }
 
+  async function generateTtsVoiceover() {
+    const cur = getCurrentTopic();
+    if (!cur || !cur.script?.trim()) return toast("請先在 ② 選題與腳本生成逐字稿！");
+    const key = requireApiKey();
+    if (!key) return;
+
+    const cleanSpeech = cur.script
+      .split(/\r?\n/)
+      .map((ln) => ln.replace(/^【[^】]*】\s*/, "").trim())
+      .filter(Boolean)
+      .join("。");
+
+    const voiceName = $("ttsVoiceSelect")?.value || "Puck";
+    const btn = $("btnGenTtsAudio");
+    btn.disabled = true;
+    btn.textContent = "Gemini TTS 配音中...";
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `請用自然、有節奏感、像大學生分享好物的台灣/繁體中文口吻朗讀以下旁白：\n${cleanSpeech}` }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+            },
+          }),
+        }
+      );
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+
+      let audioInline = null;
+      for (const cand of data.candidates || []) {
+        for (const p of cand?.content?.parts || []) {
+          const inl = p.inlineData || p.inline_data;
+          if (inl?.data) {
+            audioInline = inl;
+            break;
+          }
+        }
+      }
+      if (!audioInline) throw new Error("TTS 模型未回傳音頻資料");
+
+      const mime = (audioInline.mimeType || audioInline.mime_type || "audio/wav").toLowerCase();
+      let blob;
+      if (mime.includes("l16") || mime.includes("pcm")) {
+        const rateMatch = mime.match(/rate=(\d+)/);
+        const rate = rateMatch ? Number(rateMatch[1]) : 24000;
+        blob = window.RongWeb.pcmBase64ToWavBlob(audioInline.data, rate);
+      } else {
+        const bin = atob(audioInline.data);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        blob = new Blob([arr], { type: mime });
+      }
+      const file = new File([blob], `tts_${voiceName}_${Date.now()}.wav`, { type: "audio/wav" });
+      const uploaded = await storeLocalBrowserFile(file, "audio");
+      cur.voiceover_file = uploaded.file_url;
+      cur.voiceover_filename = uploaded.filename;
+      cur.voiceover_blob_id = uploaded.blob_id;
+      await persistCurrentTopic(true);
+      renderStudio();
+      toast(`✓ Gemini TTS（${voiceName}）AI 旁白生成完成並自動綁定！`);
+    } catch (e) {
+      toast("AI 配音失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "⚡ 一鍵 AI 生成旁白（Gemini TTS）";
+    }
+  }
+
   async function generateShotImage(idx, btnEl) {
     const cur = getCurrentTopic();
-    if (!cur || !cur.shots?.[idx]) return;
+    if (!cur || !cur.shots?.[idx]) return false;
     const sh = cur.shots[idx];
     const useIp = $("chkUseIpRef").checked;
+    const chainScene1 = $("chkChainScene1")?.checked ?? true;
     const ratio = document.querySelector("input[name='exportRatio']:checked")?.value || "9:16";
     const st = (state.ipProfile.stickers || []).find((s) => s.id === sh.sticker);
+    const activeStyle = getActiveStyle();
+
+    const refs = [];
+    // Visual Consistency Skill: Dual-Reference + Scene #1 Anchor Chaining!
+    if (chainScene1 && idx > 0 && cur.shots[0]?.asset_file?.startsWith("data:image/")) {
+      refs.push(cur.shots[0].asset_file);
+    } else if (activeStyle?.anchor_image?.startsWith("data:image/")) {
+      refs.push(activeStyle.anchor_image);
+    }
+    if (useIp && state.ipProfile.reference_image) {
+      refs.push(state.ipProfile.reference_image);
+    }
 
     const prompt =
-      `你是專業短影片分鏡插畫師（Baoyu-article-illustrator 視覺敘事方法論）。請為影片段落「${sh.time_range}」繪製一張高度貼合內容的專屬配圖：\n` +
-      `影片總主題：${cur.title}\n` +
-      `本段畫面核心：${sh.prompt}\n` +
-      (sh.visual_prompt ? `專業分鏡視覺指令：${sh.visual_prompt}\n` : "") +
-      (useIp
-        ? `角色一致性：如畫面出現人物，嚴格保持參考圖中卡通 IP 角色外觀一致（${state.ipProfile.style_prompt}），表情動作參考「${st?.pose || "自然生動"}」。\n`
-        : "") +
-      `風格與構圖：現代高質感 2D 科技扁平插畫、主體明確、視覺隱喻一看就懂、色彩高對比、畫面乾淨無亂碼文字，畫幅比例 ${ratio}。`;
+      `你是頂級動畫影集分鏡美術總監（嚴格執行 Visual Consistency Director 規範）。\n` +
+      `${buildStyleBibleBlock(activeStyle)}\n` +
+      `【重要一致性規則】若附帶了參考圖，請嚴格鎖定參考圖的筆觸線條粗細、著色光影質感、色盤色溫與主角外觀，讓第 ${idx + 1} 格與本片其他分鏡像同一部動畫影集的連續畫面！\n` +
+      `影片主題：${cur.title}\n` +
+      `目前分鏡（第 ${idx + 1} / ${cur.shots.length} 格，${sh.time_range}）：${sh.prompt}\n` +
+      (sh.visual_prompt ? `專業鏡頭與畫面描述：${sh.visual_prompt}\n` : "") +
+      (useIp ? `主角動作與表情：${st?.pose || "自然生動"}（保留連帽衛衣、髮型與發光 AI 小方塊夥伴）。\n` : "") +
+      `畫幅比例：${ratio}，主體突出、無任何文字或浮水印。`;
 
     if (btnEl) {
       btnEl.disabled = true;
       btnEl.textContent = "生圖中...";
     }
     try {
-      const refUrl = useIp ? state.ipProfile.reference_image || "" : "";
-      const { dataUrl } = await callGeminiImage({ prompt, referenceDataUrl: refUrl });
+      const { dataUrl } = await callGeminiImage({ prompt, referenceDataUrls: refs });
       cur.shots[idx].asset_file = dataUrl;
       cur.shots[idx].status = "ready";
       await persistCurrentTopic(true);
       renderStudio();
-      toast(`✓ 分鏡 #${idx + 1} 專屬內容配圖已生成並綁定（點縮圖可放大）！`);
+      toast(`✓ 分鏡 #${idx + 1} 已依「${activeStyle.name}」生成（點縮圖可放大）！`);
+      return true;
     } catch (e) {
       toast(`分鏡 #${idx + 1} 生圖失敗：${e.message}`);
+      return false;
     } finally {
       if (btnEl) {
         btnEl.disabled = false;
         btnEl.textContent = "⚡ AI 生本段圖";
       }
+    }
+  }
+
+  async function generateAllCartoonShots() {
+    const cur = getCurrentTopic();
+    if (!cur || !cur.shots?.length) return toast("目前沒有分鏡清單，請先在 ② 選題頁生成腳本！");
+    if (!requireApiKey()) return;
+
+    const btn = $("btnGenAllShots");
+    const prog = $("shotBatchProgress");
+    btn.disabled = true;
+    let okCount = 0;
+    const total = cur.shots.length;
+    const styleName = getActiveStyle().name;
+
+    for (let i = 0; i < total; i++) {
+      btn.textContent = `生成中 (${i + 1}/${total})...`;
+      prog.classList.remove("hidden");
+      prog.textContent = `🎬 正在鎖定「${styleName}」＋${i > 0 ? "第 1 格首幀連鎖" : "風格錨點"}，繪製第 ${i + 1} / ${total} 格動畫分鏡...`;
+      const ok = await generateShotImage(i);
+      if (ok) okCount++;
+      else break;
+    }
+
+    prog.classList.add("hidden");
+    btn.disabled = false;
+    btn.textContent = "🎬 一鍵生成全套動畫分鏡";
+    if (okCount === total) {
+      toast(`🎉 全套 ${total} 格同風格動畫分鏡已生成完畢！點「🎬 一鍵生成剪映草稿」直接帶推拉動效匯出！`);
+    }
+  }
+
+  // ==================== Page 5: Style Knowledge Base (Style Vault) ====================
+  function getSelectedStyle() {
+    return state.styles.find((s) => s.id === state.selectedStyleId) || state.styles[0];
+  }
+
+  function renderStylesPage() {
+    $("styleCountBadge").textContent = String(state.styles.length);
+    const cur = getSelectedStyle();
+    if (cur) state.selectedStyleId = cur.id;
+
+    const list = $("styleListContainer");
+    list.innerHTML = state.styles
+      .map((st) => {
+        const isSelected = cur && st.id === cur.id;
+        const isActive = st.id === state.activeStyleId;
+        return `
+        <button type="button" class="topic-item ${isSelected ? "active" : ""} ${isActive ? "style-card-active" : ""}" data-select-style="${escapeHtml(st.id)}">
+          <div class="row-between" style="font-size: 11.5px;">
+            <span class="muted">${escapeHtml(st.tags || "自訂風格")}</span>
+            ${isActive ? `<span class="pill pill-success">目前使用中</span>` : ""}
+          </div>
+          <div class="row-wrap" style="margin-top: 4px;">
+            ${st.anchor_image ? `<img src="${escapeHtml(st.anchor_image)}" style="width:36px; height:36px; border-radius:6px; object-fit:cover; border:1px solid var(--border);" />` : ""}
+            <div class="topic-item-title">${escapeHtml(st.name)}</div>
+          </div>
+        </button>`;
+      })
+      .join("");
+
+    list.querySelectorAll("[data-select-style]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        state.selectedStyleId = btn.dataset.selectStyle;
+        renderStylesPage();
+      })
+    );
+
+    if (!cur) return;
+    const isAct = cur.id === state.activeStyleId;
+    $("sdActiveBadge").classList.toggle("hidden", !isAct);
+    $("sdNameInput").value = cur.name || "";
+    $("sdTagsInput").value = cur.tags || "";
+    $("sdPaletteInput").value = cur.palette || "";
+    $("sdNegativeInput").value = cur.negative || "";
+    $("sdBibleInput").value = cur.bible || "";
+    if (cur.anchor_image) {
+      $("sdAnchorPreview").innerHTML = `<img src="${escapeHtml(cur.anchor_image)}" alt="${escapeHtml(cur.name)}" title="點擊放大查看" data-zoom-title="風格樣圖：${escapeHtml(cur.name)}" data-zoom-file="style_${escapeHtml(cur.id)}.png" />`;
+    } else {
+      $("sdAnchorPreview").textContent = "尚未上傳樣圖（可上傳喜歡博主的截圖，或點下方生成一張測試樣圖）";
+    }
+  }
+
+  async function saveSelectedStyle(silent = false) {
+    const cur = getSelectedStyle();
+    if (!cur) return;
+    cur.name = $("sdNameInput").value.trim() || cur.name;
+    cur.tags = $("sdTagsInput").value.trim();
+    cur.palette = $("sdPaletteInput").value.trim();
+    cur.negative = $("sdNegativeInput").value.trim();
+    cur.bible = $("sdBibleInput").value.trim();
+    await saveState();
+    syncSettingsUI();
+    renderStylesPage();
+    if (!silent) toast("✓ 風格聖經已儲存至知識庫！");
+  }
+
+  async function extractStyleFromImage(dataUrl, createNew = false) {
+    if (!requireApiKey()) return;
+    const prog = $("styleVaultProgress");
+    prog.classList.remove("hidden");
+    prog.textContent = "✨ 正在用 Gemini 視覺模型深度分析這張圖的畫風線條、色盤、光影與構圖，建立風格聖經...";
+    try {
+      const prompt =
+        `你是頂級動畫與插畫美術總監。請仔細分析這張參考圖的視覺畫風，提煉出一份可供 Nano Banana 精準復刻同款風格的「6 維度風格聖經」，嚴格回傳 JSON：\n` +
+        `{\n` +
+        `  "name": "簡短精準的中文風格名（含一個貼切emoji，如 🎨 暖調日系漫畫風）",\n` +
+        `  "tags": "3個適用場景標籤，用頓號隔開",\n` +
+        `  "palette": "精準色盤描述與主要色碼（如 深靛藍 #1E293B + 亮青 #22D3EE + 暖白）",\n` +
+        `  "negative": "避免畫風跑偏的 3-4 條禁止事項",\n` +
+        `  "bible": "100-160字完整風格聖經：詳細描述線條粗細、著色方式、陰影層次、光影氛圍、材質紋理、鏡頭景深與人物比例特徵"\n` +
+        `}`;
+      const extracted = await callGeminiVisionJson(prompt, dataUrl);
+      if (createNew) {
+        const newStyle = {
+          id: "style_" + Date.now(),
+          name: extracted.name || "✨ AI 反推收藏風格",
+          tags: extracted.tags || "動畫解說、自訂收藏",
+          palette: extracted.palette || "",
+          negative: extracted.negative || "",
+          bible: extracted.bible || "",
+          anchor_image: dataUrl,
+        };
+        state.styles.unshift(newStyle);
+        state.selectedStyleId = newStyle.id;
+        state.activeStyleId = newStyle.id;
+      } else {
+        const cur = getSelectedStyle();
+        if (cur) {
+          cur.anchor_image = dataUrl;
+          if (extracted.palette) cur.palette = extracted.palette;
+          if (extracted.negative) cur.negative = extracted.negative;
+          if (extracted.bible) cur.bible = extracted.bible;
+          if (extracted.tags) cur.tags = extracted.tags;
+        }
+      }
+      await saveState();
+      syncSettingsUI();
+      renderStylesPage();
+      toast("🎉 AI 已成功反推該圖畫風並存入你的風格知識庫！");
+    } catch (e) {
+      toast("風格反推失敗：" + e.message);
+    } finally {
+      prog.classList.add("hidden");
+    }
+  }
+
+  async function saveImageToStyleVault(dataUrl, suggestedName) {
+    const newStyle = {
+      id: "style_" + Date.now(),
+      name: `⭐ ${suggestedName || "我收藏的畫風"}`,
+      tags: "過往作品收藏、一鍵複用",
+      palette: getActiveStyle()?.palette || "",
+      negative: getActiveStyle()?.negative || "",
+      bible: getActiveStyle()?.bible || "延續樣圖的完整線條、光影與角色畫風",
+      anchor_image: dataUrl,
+    };
+    state.styles.unshift(newStyle);
+    state.selectedStyleId = newStyle.id;
+    state.activeStyleId = newStyle.id;
+    await saveState();
+    syncSettingsUI();
+    toast("⭐ 已收藏進「⑤ 風格知識庫」並設為目前風格！下次可直接用同風格出片！");
+  }
+
+  async function generateStyleTestSample() {
+    await saveSelectedStyle(true);
+    const cur = getSelectedStyle();
+    if (!cur || !requireApiKey()) return;
+    const btn = $("btnTestStyleSample");
+    btn.disabled = true;
+    btn.textContent = "生成樣圖中...";
+    try {
+      const prompt =
+        `${buildStyleBibleBlock(cur)}\n` +
+        `請依據這套風格聖經，畫一張代表性的 16:9 動畫場景樣圖：大學生角色在書桌筆電前與發光 AI 小助手一起發現酷炫靈感，無任何文字。`;
+      const refs = [];
+      if (cur.anchor_image) refs.push(cur.anchor_image);
+      if (state.ipProfile.reference_image) refs.push(state.ipProfile.reference_image);
+      const { dataUrl } = await callGeminiImage({ prompt, referenceDataUrls: refs });
+      cur.anchor_image = dataUrl;
+      await saveState();
+      renderStylesPage();
+      toast("✓ 已生成風格錨點樣圖並存檔！");
+    } catch (e) {
+      toast("測試樣圖生成失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🎨 生成一張此風格測試樣圖";
     }
   }
 
@@ -1336,6 +1734,9 @@
 
     $("statusTextModel").textContent = `文字：${s.gemini_model || "gemini-helium"}`;
     $("statusImgModel").textContent = `生圖：${imageModelShortName(s.image_model)}`;
+    const actStyle = getActiveStyle();
+    if ($("statusActiveStyle") && actStyle) $("statusActiveStyle").textContent = `風格：${actStyle.name}`;
+    if ($("styleCountBadge")) $("styleCountBadge").textContent = String(state.styles.length);
 
     document.querySelectorAll("#imgModelChips .chip, #ipImgModelChips .chip").forEach((c) => {
       c.classList.toggle("active", c.dataset.imgmodel === (s.image_model || "gemini-nano-banana-2.1"));
@@ -1543,9 +1944,87 @@
       c.addEventListener("click", () => {
         $("voModeChips").querySelectorAll(".chip").forEach((x) => x.classList.toggle("active", x === c));
         $("voRecordBox").classList.toggle("hidden", c.dataset.vomode !== "record");
+        $("voTtsBox").classList.toggle("hidden", c.dataset.vomode !== "tts");
         $("voUploadBox").classList.toggle("hidden", c.dataset.vomode !== "upload");
       })
     );
+    $("btnGenTtsAudio").addEventListener("click", generateTtsVoiceover);
+    $("btnGenAllShots").addEventListener("click", generateAllCartoonShots);
+    $("studioStyleSelect").addEventListener("change", async (e) => {
+      state.activeStyleId = e.target.value;
+      await saveState();
+      syncSettingsUI();
+      toast(`已切換全片鎖定風格：${getActiveStyle().name}`);
+    });
+    $("btnSavePreviewToStyleVault").addEventListener("click", () => {
+      if (state.lastGenImageUrl) saveImageToStyleVault(state.lastGenImageUrl, "收藏封面畫風");
+    });
+
+    // Page 5: Style Vault bindings
+    $("styleExtractFileInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const uploaded = await storeLocalBrowserFile(file, "images");
+      await extractStyleFromImage(uploaded.file_url, true);
+      e.target.value = "";
+    });
+    $("btnNewStylePreset").addEventListener("click", async () => {
+      const ns = {
+        id: "style_" + Date.now(),
+        name: "✨ 新自訂動畫風格",
+        tags: "動畫解說",
+        palette: "主色 + 輔色 + 高亮點綴色",
+        negative: "禁止寫實照片質感、禁止亂碼文字",
+        bible: "描述這套風格的線條粗細、著色方式、光影與鏡頭感...",
+        anchor_image: "",
+      };
+      state.styles.unshift(ns);
+      state.selectedStyleId = ns.id;
+      await saveState();
+      renderStylesPage();
+      toast("已新建空白風格，可上傳樣圖讓 AI 反推或直接編輯！");
+    });
+    $("btnSetActiveStyle").addEventListener("click", async () => {
+      const cur = getSelectedStyle();
+      if (!cur) return;
+      await saveSelectedStyle(true);
+      state.activeStyleId = cur.id;
+      await saveState();
+      syncSettingsUI();
+      renderStylesPage();
+      toast(`✓ 已將「${cur.name}」設為目前全片出片風格！`);
+    });
+    $("btnSaveStyleItem").addEventListener("click", () => saveSelectedStyle(false));
+    $("sdAnchorFileInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const uploaded = await storeLocalBrowserFile(file, "images");
+      const cur = getSelectedStyle();
+      if (cur) {
+        cur.anchor_image = uploaded.file_url;
+        await saveState();
+        renderStylesPage();
+        toast("已上傳風格錨點樣圖！可點「✨ AI 反推聖經」自動解析這張圖的畫風。");
+      }
+      e.target.value = "";
+    });
+    $("btnExtractFromAnchor").addEventListener("click", async () => {
+      const cur = getSelectedStyle();
+      if (!cur?.anchor_image) return toast("請先上傳一張風格樣圖！");
+      await extractStyleFromImage(cur.anchor_image, false);
+    });
+    $("btnTestStyleSample").addEventListener("click", generateStyleTestSample);
+    $("btnDeleteStyleItem").addEventListener("click", async () => {
+      if (state.styles.length <= 1) return toast("至少需保留 1 套風格模板");
+      const cur = getSelectedStyle();
+      state.styles = state.styles.filter((s) => s.id !== cur.id);
+      state.selectedStyleId = state.styles[0].id;
+      if (state.activeStyleId === cur.id) state.activeStyleId = state.styles[0].id;
+      await saveState();
+      syncSettingsUI();
+      renderStylesPage();
+      toast("已刪除該風格");
+    });
     $("btnStartRecord").addEventListener("click", startRecording);
     $("btnStopRecord").addEventListener("click", stopRecording);
     $("btnDeleteVoiceover").addEventListener("click", deleteVoiceover);
@@ -1690,6 +2169,8 @@
         radarItems: state.radarItems,
         topics: state.topics,
         ipProfile: state.ipProfile,
+        styles: state.styles,
+        activeStyleId: state.activeStyleId,
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -1705,11 +2186,15 @@
         if (Array.isArray(parsed.radarItems)) state.radarItems = parsed.radarItems;
         if (Array.isArray(parsed.topics)) state.topics = parsed.topics;
         if (parsed.ipProfile) state.ipProfile = parsed.ipProfile;
+        if (Array.isArray(parsed.styles) && parsed.styles.length) state.styles = parsed.styles;
+        if (parsed.activeStyleId) state.activeStyleId = parsed.activeStyleId;
         if (state.topics.length) state.selectedTopicId = state.topics[0].id;
         await saveState();
+        syncSettingsUI();
         renderRadar();
         renderTopics();
         renderIpPage();
+        renderStylesPage();
         toast("✓ 備份資料已匯入完成！");
       } catch (_) {
         toast("匯入失敗：JSON 格式錯誤");

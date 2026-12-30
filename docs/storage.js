@@ -293,9 +293,27 @@ window.RongWeb = (() => {
           alpha: 1.0,
           flip: { horizontal: false, vertical: false },
           rotation: 0.0,
-          scale: { x: 1.0, y: 1.0 },
+          scale: { x: vm.type === "photo" ? 1.04 : 1.0, y: vm.type === "photo" ? 1.04 : 1.0 },
           transform: { x: 0.0, y: 0.0 },
         },
+        common_keyframes: vm.type === "photo" ? [
+          {
+            id: genUuid(),
+            property_type: "KFTypeScaleX",
+            keyframe_list: [
+              { id: genUuid(), time_offset: 0, values: [1.0] },
+              { id: genUuid(), time_offset: vm.durationUs, values: [1.08] },
+            ],
+          },
+          {
+            id: genUuid(),
+            property_type: "KFTypeScaleY",
+            keyframe_list: [
+              { id: genUuid(), time_offset: 0, values: [1.0] },
+              { id: genUuid(), time_offset: vm.durationUs, values: [1.08] },
+            ],
+          },
+        ] : [],
       });
       vCursor += vm.durationUs;
     }
@@ -556,6 +574,32 @@ window.RongWeb = (() => {
     return out.toDataURL("image/png");
   }
 
+  function pcmBase64ToWavBlob(base64Str, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+    const bin = atob(base64Str);
+    const pcmLen = bin.length;
+    const buffer = new ArrayBuffer(44 + pcmLen);
+    const view = new DataView(buffer);
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + pcmLen, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, (sampleRate * numChannels * bitsPerSample) / 8, true);
+    view.setUint16(32, (numChannels * bitsPerSample) / 8, true);
+    view.setUint16(34, bitsPerSample, true);
+    writeStr(36, "data");
+    view.setUint32(40, pcmLen, true);
+    const bytes = new Uint8Array(buffer, 44);
+    for (let i = 0; i < pcmLen; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
   return {
     kvGet,
     kvSet,
@@ -563,6 +607,7 @@ window.RongWeb = (() => {
     getBlobRecord,
     sliceStickerSheetBrowser,
     removeOuterWhiteFromDataUrl,
+    pcmBase64ToWavBlob,
     supportsDirectoryPicker,
     pickJianyingDirectory,
     getSavedJianyingDirectory,

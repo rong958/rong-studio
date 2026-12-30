@@ -28,9 +28,10 @@
     <nav class="mobile-nav">
       <button data-nav="radar" class="btn btn-sm nav-mobile-btn">① 情報雷達</button>
       <button data-nav="topics" class="btn btn-sm nav-mobile-btn">② 選題與腳本</button>
-      <button data-nav="studio" class="btn btn-sm nav-mobile-btn">③ 錄製與剪映草稿</button>
+      <button data-nav="studio" class="btn btn-sm nav-mobile-btn">③ 錄製與動畫草稿</button>
       <button data-nav="ip" class="btn btn-sm nav-mobile-btn">④ 個人 IP 角色</button>
-      <button data-nav="publish" class="btn btn-sm nav-mobile-btn">⑤ 發佈與數據 (V3)</button>
+      <button data-nav="styles" class="btn btn-sm nav-mobile-btn">⑤ 風格知識庫</button>
+      <button data-nav="publish" class="btn btn-sm nav-mobile-btn">⑥ 發佈數據 (V3)</button>
     </nav>
 
     <div class="workspace">
@@ -55,12 +56,16 @@
               <span>④ 個人 IP 角色庫</span>
               <span class="badge">IP</span>
             </button>
+            <button data-nav="styles" class="nav-btn">
+              <span>⑤ 風格知識庫</span>
+              <span id="styleCountBadge" class="badge">4</span>
+            </button>
           </div>
 
           <div class="nav-section-label" style="margin-top: 20px;">V3 擴充預留</div>
           <div class="nav-list">
             <button data-nav="publish" class="nav-btn muted-nav">
-              <span>⑤ 發佈與數據復盤</span>
+              <span>⑥ 發佈與數據復盤</span>
               <span class="badge">V3</span>
             </button>
           </div>
@@ -71,6 +76,7 @@
             <strong>Gemini 直連狀態</strong>
             <div id="statusTextModel">文字：gemini-helium</div>
             <div id="statusImgModel">生圖：Nano Banana 2.1</div>
+            <div id="statusActiveStyle">風格：賽璐璐科技動畫風</div>
             <div id="statusDraftDir">剪映夾：尚未授權</div>
           </div>
           <button id="btnBindJianyingDir" class="btn btn-sm" type="button">📂 授權本機剪映草稿夾</button>
@@ -146,7 +152,8 @@
                   <input id="tdTitleInput" class="input" style="font-weight: 700; font-size: 15px;" placeholder="選題標題" />
                 </div>
                 <div class="row-wrap">
-                  <select id="scriptSkillSelect" class="select" style="width: 195px; padding: 6px 8px;">
+                  <select id="scriptSkillSelect" class="select" style="width: 220px; padding: 6px 8px;">
+                    <option value="cartoon_anim">🎬 動畫/卡通解說（全分鏡・免錄屏）</option>
                     <option value="viral_hook">🔥 爆款痛點實測（黃金3秒）</option>
                     <option value="tutorial_step">💡 實操乾貨拆解（教學流）</option>
                     <option value="money_case">💰 大學生變現拆解（反差流）</option>
@@ -239,6 +246,7 @@
                     </label>
                     <div class="chips" id="voModeChips">
                       <button class="chip active" data-vomode="record">🎙️ 錄音</button>
+                      <button class="chip" data-vomode="tts">🗣️ AI配音</button>
                       <button class="chip" data-vomode="upload">📁 上傳</button>
                     </div>
                     <button class="btn btn-sm" type="button" data-expand-card="cardStudioA" title="放大 / 還原寬度">⤢ 放大</button>
@@ -246,13 +254,24 @@
                 </div>
 
                 <div id="teleprompterBox" class="teleprompter-box">
-                  （這裡會自動顯示本選題的逐字稿，可拖拉右下角自由調整高度）
+                  （這裡會自動顯示本選題的逐字稿，拖拉本卡片右下角會跟著一起變大）
                 </div>
 
                 <div id="voRecordBox" class="row-wrap">
                   <button id="btnStartRecord" class="btn btn-primary" type="button">● 開始錄音</button>
                   <button id="btnStopRecord" class="btn hidden" type="button">■ 停止並儲存</button>
                   <span id="recordTimerLabel" class="mono muted" style="font-size: 13px;">00:00</span>
+                </div>
+
+                <div id="voTtsBox" class="hidden row-wrap">
+                  <select id="ttsVoiceSelect" class="select" style="width: 180px;">
+                    <option value="Puck">Puck（活力男聲・推薦）</option>
+                    <option value="Orus">Orus（沉穩科技解說）</option>
+                    <option value="Fenrir">Fenrir（磁性低沉男聲）</option>
+                    <option value="Kore">Kore（清晰知性女聲）</option>
+                    <option value="Zephyr">Zephyr（輕快活潑女聲）</option>
+                  </select>
+                  <button id="btnGenTtsAudio" class="btn btn-primary" type="button">⚡ 一鍵 AI 生成旁白（Gemini TTS）</button>
                 </div>
 
                 <div id="voUploadBox" class="hidden">
@@ -271,12 +290,26 @@
               <div class="card stack-sm resizable-card" id="cardStudioB">
                 <div class="row-between">
                   <div>
-                    <strong>B. 分鏡素材（每段可直接 AI 生圖或上傳錄屏）</strong>
-                    <div class="muted" style="font-size: 12px;">按每個分鏡的「⚡ AI 生本段圖」可根據該段講稿直出高契合度插圖</div>
+                    <strong>B. 動畫／卡通分鏡素材（視覺一致性連鎖生成）</strong>
+                    <div class="muted" style="font-size: 12px;">鎖定風格庫聖經＋第 1 格首幀錨定，全片 5–6 格維持同套動畫畫風（匯出剪映自動加緩慢推拉動畫）</div>
                   </div>
-                  <button class="btn btn-sm" type="button" data-expand-card="cardStudioB" title="放大 / 還原寬度">⤢ 放大</button>
+                  <div class="row-wrap">
+                    <button id="btnGenAllShots" class="btn btn-sm btn-primary" type="button">🎬 一鍵生成全套動畫分鏡</button>
+                    <button class="btn btn-sm" type="button" data-expand-card="cardStudioB" title="放大 / 還原寬度">⤢ 放大</button>
+                  </div>
                 </div>
-                <div id="studioShotUploads" class="stack-sm"></div>
+                <div class="row-between card" style="padding: 8px 10px; background: var(--bg); font-size: 12.5px;">
+                  <div class="row-wrap">
+                    <span class="muted">目前鎖定畫風：</span>
+                    <select id="studioStyleSelect" class="select" style="width: 220px; padding: 4px 8px;"></select>
+                  </div>
+                  <label class="row-wrap" style="cursor: pointer;">
+                    <input id="chkChainScene1" type="checkbox" checked />
+                    <span>連鎖鎖定第 1 格畫風（防飄移）</span>
+                  </label>
+                </div>
+                <div id="shotBatchProgress" class="banner-info hidden" style="margin-bottom: 0; padding: 8px 12px;"></div>
+                <div id="studioShotUploads" class="stack-sm" style="flex: 1 1 auto; overflow-y: auto;"></div>
               </div>
             </div>
 
@@ -331,10 +364,11 @@
                 </div>
 
                 <div id="imgGenFeedback" class="muted" style="font-size: 12px;"></div>
-                <div id="imgGenPreview" class="preview-img-box" style="height: 200px;">點擊「🎨 一鍵生成爆款封面」直接出高點擊率封面（點圖可放大）</div>
+                <div id="imgGenPreview" class="preview-img-box grow-preview">點擊「🎨 一鍵生成爆款封面」直接出高點擊率封面（點圖可放大）</div>
                 <div id="imgGenBindRow" class="row-wrap hidden">
                   <button id="btnBindCover" class="btn btn-sm btn-soft" type="button">設為本集封面</button>
                   <button id="btnBindShot1" class="btn btn-sm" type="button">綁定到分鏡 #1</button>
+                  <button id="btnSavePreviewToStyleVault" class="btn btn-sm" type="button">⭐ 收藏此風格進知識庫</button>
                 </div>
               </div>
 
@@ -460,11 +494,93 @@
           </div>
         </section>
 
-        <!-- ==================== PAGE 5: 發佈與數據 (V3) ==================== -->
+        <!-- ==================== PAGE 5: 風格知識庫 (Style Vault) ==================== -->
+        <section id="page-styles" class="page-section hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">⑤ 動畫／卡通風格知識庫（Style Vault）</h1>
+              <p class="page-desc">存放你用過或喜歡的畫風聖經與樣圖；看到喜歡博主的動畫截圖，也能讓 AI 看圖反推成可複用的同款風格！</p>
+            </div>
+            <div class="row-wrap">
+              <label class="btn btn-soft" style="cursor: pointer;">
+                ✨ 上傳截圖 AI 反推風格
+                <input id="styleExtractFileInput" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="btnNewStylePreset" class="btn btn-primary" type="button">+ 新增自訂風格</button>
+            </div>
+          </div>
+
+          <div id="styleVaultProgress" class="banner-info hidden"></div>
+
+          <div class="split-topics">
+            <!-- Left: Saved Styles List -->
+            <div class="card stack-sm">
+              <div class="row-between" style="margin-bottom: 4px;">
+                <strong>已收藏風格清單</strong>
+                <span class="muted" style="font-size: 12px;">點選編輯或套用</span>
+              </div>
+              <div id="styleListContainer" class="stack-sm"></div>
+            </div>
+
+            <!-- Right: Style Bible Editor -->
+            <div class="card stack-md resizable-card" id="styleDetailCard">
+              <div class="row-between" style="border-bottom: 1px solid var(--border); padding-bottom: 12px;">
+                <div style="flex: 1; min-width: 200px;">
+                  <div class="row-wrap" style="margin-bottom: 6px;">
+                    <span id="sdActiveBadge" class="pill pill-success">✓ 目前使用中風格</span>
+                  </div>
+                  <input id="sdNameInput" class="input" style="font-weight: 700; font-size: 15px;" placeholder="風格名稱（例如：賽璐璐科技動畫風）" />
+                </div>
+                <div class="row-wrap">
+                  <button id="btnSetActiveStyle" class="btn btn-soft" type="button">✓ 設為目前出片風格</button>
+                  <button id="btnSaveStyleItem" class="btn btn-primary" type="button">💾 儲存風格</button>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="stack-sm">
+                  <div class="row-between">
+                    <strong style="font-size: 13px;">風格錨點樣圖（Style Anchor）</strong>
+                    <div class="row-wrap">
+                      <label class="btn btn-sm" style="cursor:pointer;">
+                        上傳樣圖
+                        <input id="sdAnchorFileInput" type="file" accept="image/*" class="hidden" />
+                      </label>
+                      <button id="btnExtractFromAnchor" class="btn btn-sm btn-soft" type="button">✨ AI 反推聖經</button>
+                    </div>
+                  </div>
+                  <div id="sdAnchorPreview" class="preview-img-box" style="height: 200px;">
+                    上傳一張你喜歡的動畫截圖（生成全片分鏡時會自動作為風格錨點）
+                  </div>
+                </div>
+                <div class="stack-sm">
+                  <label style="font-weight: 600; font-size: 12.5px;">適用內容標籤</label>
+                  <input id="sdTagsInput" class="input" placeholder="例如：AI科普、不露臉實測、大學生日常" />
+                  <label style="font-weight: 600; font-size: 12.5px;">固定色盤（Color Palette）</label>
+                  <input id="sdPaletteInput" class="input" placeholder="例：深海藍 #0F172A + 科技青 #06B6D4 + 亮黃 #FACC15" />
+                  <label style="font-weight: 600; font-size: 12.5px;">禁止漂移規則（Negative Guardrails）</label>
+                  <input id="sdNegativeInput" class="input" placeholder="例：禁止寫實照片質感、禁止亂碼文字、禁止隨意換衣服" />
+                </div>
+              </div>
+
+              <div class="stack-sm">
+                <label style="font-weight: 600; font-size: 13px;">6 維度風格聖經 Prompt（畫風線條、光影材質、鏡頭構圖規範）</label>
+                <textarea id="sdBibleInput" class="textarea" rows="5" placeholder="描述畫風線條、著色質感、光影方向、鏡頭構圖，生成每一格動畫分鏡時都會自動注入..."></textarea>
+              </div>
+
+              <div class="row-between" style="padding-top: 8px; border-top: 1px dashed var(--border);">
+                <button id="btnTestStyleSample" class="btn btn-sm btn-soft" type="button">🎨 生成一張此風格測試樣圖</button>
+                <button id="btnDeleteStyleItem" class="btn btn-sm btn-danger" type="button">刪除風格</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== PAGE 6: 發佈與數據 (V3) ==================== -->
         <section id="page-publish" class="page-section hidden">
           <div class="page-head">
             <div>
-              <h1 class="page-title">⑤ 多平台發佈與數據復盤（V3 擴充預留）</h1>
+              <h1 class="page-title">⑥ 多平台發佈與數據復盤（V3 擴充預留）</h1>
               <p class="page-desc">V1 專注跑通「找料 → 寫稿 → 錄音錄屏 → 剪映草稿」；發滿 10 條片後在此接入 4 大平台</p>
             </div>
             <button class="btn" disabled type="button">一鍵分發至草稿箱（V3 開放）</button>
