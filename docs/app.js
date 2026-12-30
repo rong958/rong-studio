@@ -38,6 +38,8 @@
     audioChunks: [],
     recInterval: null,
     recSeconds: 0,
+    tpFontSize: 16,
+    tpScrollTimer: null,
   };
 
   const DEFAULT_DATA = {
@@ -661,33 +663,50 @@
 
     const btn = $("btnAiGenerateScript");
     btn.disabled = true;
-    btn.textContent = "Gemini 整理中...";
+    btn.textContent = "Gemini 專業編劇中...";
     try {
       const persona = state.settings.persona_prompt || "";
+      const styleMode = $("scriptSkillSelect")?.value || "viral_hook";
+      const styleRules = {
+        viral_hook:
+          "採用【爆款痛點實測架構 (ShortVideo-AI + Vyral 5拍留存法)】：0-3秒直接拋出強反差結果或大學生痛點鉤子（絕不說廢話開場），3-15秒放大傳統做法有多浪費時間，15-55秒分 3 步直給核心實操（每 10 秒埋一個小反轉/視覺刺激），55-75秒秀出成果前後對比，75-85秒用低門檻福利引導留言收藏。",
+        tutorial_step:
+          "採用【高收藏實操教學架構】：0-3秒先展示最終做好的驚豔成果畫面，3-15秒一句話說明「免費/0基礎/幾分鐘搞定」，15-65秒精準拆解 3 個傻瓜步驟（每步一句口語人話＋具體畫面指令），65-80秒總結 1 個最容易踩的坑並引導收藏照做。",
+        money_case:
+          "採用【大學生副業變現拆解架構】：0-3秒用具體省錢或接單變現數字鉤住注意力，3-20秒講清楚「為什麼別人願意付錢買這個 AI 服務/效率」，20-60秒螢幕實操拆解整個交付流程與工具鏈，60-85秒誠實給出新手門檻與避雷建議，引導評論區領工具清單。",
+      }[styleMode];
+
       let prompt = "";
       if (action === "hook") {
         prompt =
-          `你是短影片腳本導演。人設：${persona}\n` +
-          `請幫以下不露臉短影片逐字稿重寫更抓眼球的前 5 秒開場鉤子（保留後面段落），回傳 JSON：{"script":"更新後完整逐字稿"}\n\n` +
-          `選題：${cur.title}\n原逐字稿：\n${cur.script}`;
+          `你是百萬播放短影片口播總監。人設：${persona}\n` +
+          `請運用高留存鉤子公式（反常識數字 / 強烈痛點自嘲 / 直接先看震撼成果），重寫以下逐字稿的前 3-5 秒開場（保留後面段落，口語犀利、禁止「大家好」「在當今時代」等 AI 味套話）。\n` +
+          `回傳 JSON：{"script":"更新後完整逐字稿"}\n\n選題：${cur.title}\n原逐字稿：\n${cur.script}`;
       } else if (action === "concise") {
         prompt =
-          `你是短影片腳本導演。人設：${persona}\n` +
-          `請把以下逐字稿改得更口語、更精簡、節奏明快（適合 60-90 秒不露臉口播），回傳 JSON：{"script":"更新後完整逐字稿"}\n\n` +
-          `原逐字稿：\n${cur.script}`;
+          `你是百萬播放短影片口播總監。人設：${persona}\n` +
+          `請把以下逐字稿極致口語化、刪掉所有冗詞與書面語，改成短句高節奏（每句不超過 15 字方便不露臉氣口剪輯，總長控制 60-80 秒），回傳 JSON：{"script":"更新後完整逐字稿"}\n\n原逐字稿：\n${cur.script}`;
       } else {
         prompt =
-          `你是擅長不露臉科技/AI 自媒體的腳本導演。人設：${persona}\n` +
-          `針對選題「${cur.title}」（來源：${cur.source} ${cur.source_url || ""}），整理一份繁體中文完整拍攝企劃。\n` +
-          `嚴格回傳以下 JSON：\n` +
+          `你是頂級短影片編劇兼視覺分鏡導演（融合 ShortVideo-AI、yt-thumbnail-brief 與 baoyu-article-illustrator 專業方法論）。\n` +
+          `創作者人設：${persona}\n` +
+          `腳本框架要求：${styleRules}\n` +
+          `強制規則：\n` +
+          `1. 禁止一切 AI 腔（嚴禁「在這個AI時代」「今天我要跟大家分享」「總而言之」），必須像大學生跟室友安利寶藏工具一樣自然、直接、有情緒節奏。\n` +
+          `2. 標題與封面大字必須「互補聯動」：封面大字控制在 6-10 字內、高衝擊力；標題補充懸念與人群。\n` +
+          `3. 每個分鏡除了「prompt（中文簡述）」，必須額外產出專業級「visual_prompt（具體視覺構圖指令：主體動作、畫面隱喻、景別、光影色盤、高對比視覺焦點，直接讓 Nano Banana 畫出電影級/雜誌級插畫）」。\n\n` +
+          `選題：${cur.title}\n來源：${cur.source} | ${cur.source_url || ""}\n\n` +
+          `嚴格只回傳以下 JSON：\n` +
           `{\n` +
-          `  "title_candidates": ["爆款標題1", "爆款標題2", "爆款標題3"],\n` +
-          `  "cover_text": "12字內高點擊封面大字",\n` +
-          `  "script": "含【時間段】標記的 60-90 秒口播逐字稿",\n` +
+          `  "title_candidates": ["高點擊標題1（痛點反差型）", "高點擊標題2（結果震撼型）", "高點擊標題3（大學生實測型）"],\n` +
+          `  "cover_text": "6-10字高點擊封面大字（例如：剪片省80%｜0元AI神器）",\n` +
+          `  "cover_visual_brief": "封面構圖指令：主體視覺焦點、左右對比元素、情緒張力與色彩搭配",\n` +
+          `  "script": "含【0-3s 鉤子】【3-18s 痛點】【18-55s 實操】【55-75s 成果】【75-85s 互動】的分段口語逐字稿",\n` +
           `  "shots": [\n` +
-          `    {"id":"s1","time_range":"0-5s","type":"AI配圖","prompt":"開場視覺配圖描述","sticker":"shock","status":"pending","asset_file":""},\n` +
-          `    {"id":"s2","time_range":"5-45s","type":"實操錄屏","prompt":"你需要錄製的具體操作步驟","sticker":"explain","status":"pending","asset_file":""},\n` +
-          `    {"id":"s3","time_range":"45-85s","type":"實操錄屏","prompt":"成果對比與變現/學習總結","sticker":"like","status":"pending","asset_file":""}\n` +
+          `    {"id":"s1","time_range":"0-5s","type":"AI配圖","prompt":"開場衝擊視覺（一句話）","visual_prompt":"詳細畫面構圖、主體姿勢、道具隱喻、光影色調與情緒張力","sticker":"shock","status":"pending","asset_file":""},\n` +
+          `    {"id":"s2","time_range":"5-25s","type":"AI配圖","prompt":"痛點對比資訊圖（一句話）","visual_prompt":"詳細左右前後對比視覺圖解、科技感扁平插畫構圖","sticker":"pitfall","status":"pending","asset_file":""},\n` +
+          `    {"id":"s3","time_range":"25-60s","type":"實操錄屏","prompt":"螢幕實操核心步驟錄屏指引","visual_prompt":"對應步驟的簡潔概念插畫備用視覺","sticker":"explain","status":"pending","asset_file":""},\n` +
+          `    {"id":"s4","time_range":"60-85s","type":"實操錄屏","prompt":"成果展示與變現/效率總結","visual_prompt":"成果數據爆發與雙眼發光高光時刻插畫","sticker":"money","status":"pending","asset_file":""}\n` +
           `  ]\n` +
           `}`;
       }
@@ -696,17 +715,18 @@
       if (parsed.script) cur.script = parsed.script;
       if (Array.isArray(parsed.title_candidates)) cur.title_candidates = parsed.title_candidates;
       if (parsed.cover_text) cur.cover_text = parsed.cover_text;
+      if (parsed.cover_visual_brief) cur.cover_visual_brief = parsed.cover_visual_brief;
       if (Array.isArray(parsed.shots) && parsed.shots.length) cur.shots = parsed.shots;
       if (action === "full") cur.status = "script_ready";
-      cur.ai_engine_used = model;
+      cur.ai_engine_used = `${model} · 專業編劇`;
       await saveState();
       renderTopics();
-      toast(`✓ Gemini (${model}) 整理完成！`);
+      toast(`✓ Gemini 專業腳本與視覺分鏡已生成！`);
     } catch (e) {
       toast("AI 整理失敗：" + e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "✨ AI 一鍵整理腳本";
+      btn.textContent = "✨ AI 專業寫稿";
     }
   }
 
@@ -744,25 +764,49 @@
     const wrap = $("studioShotUploads");
     const shots = cur.shots || [];
     wrap.innerHTML = shots
-      .map(
-        (sh, i) => `
-      <div class="card row-between" style="background: var(--bg); padding: 10px 12px;">
-        <div style="flex:1; min-width: 180px;">
-          <div class="row-wrap">
-            <span class="pill mono">#${i + 1} ${escapeHtml(sh.time_range)}</span>
-            <span class="pill">${escapeHtml(sh.type)}</span>
-            ${sh.asset_file || sh.blob_id ? `<span class="pill pill-success">✓ 已綁定素材</span>` : `<span class="muted" style="font-size:12px;">尚未上傳</span>`}
+      .map((sh, i) => {
+        const isImgData = typeof sh.asset_file === "string" && sh.asset_file.startsWith("data:image/");
+        const hasAsset = Boolean(sh.asset_file || sh.blob_id);
+        return `
+      <div class="card row-between" style="background: var(--bg); padding: 10px 12px; gap: 10px;">
+        <div class="row-wrap" style="flex:1; min-width: 190px; align-items: flex-start;">
+          ${isImgData ? `<div class="preview-img-box" style="width:58px; height:58px; flex-shrink:0;"><img src="${escapeHtml(sh.asset_file)}" alt="分鏡#${i + 1}" title="點擊放大" data-zoom-title="分鏡 #${i + 1} 配圖" data-zoom-file="shot_${i + 1}.png" /></div>` : ""}
+          <div style="flex:1; min-width: 150px;">
+            <div class="row-wrap">
+              <span class="pill mono">#${i + 1} ${escapeHtml(sh.time_range)}</span>
+              <span class="pill">${escapeHtml(sh.type)}</span>
+              ${hasAsset ? `<span class="pill pill-success">✓ 已就緒</span>` : `<span class="muted" style="font-size:12px;">尚未準備</span>`}
+            </div>
+            <div style="font-size: 12.5px; margin-top: 4px; font-weight: 500;">${escapeHtml(sh.prompt)}</div>
+            ${sh.visual_prompt ? `<div class="muted" style="font-size: 11.5px; margin-top: 2px;">視覺設計：${escapeHtml(sh.visual_prompt.slice(0, 75))}${sh.visual_prompt.length > 75 ? "..." : ""}</div>` : ""}
           </div>
-          <div class="muted" style="font-size: 12px; margin-top: 4px;">${escapeHtml(sh.prompt)}</div>
         </div>
-        <label class="btn btn-sm" style="cursor:pointer;">
-          上傳錄屏/圖片
-          <input type="file" accept="video/*,image/*" class="hidden" data-shot-upload="${i}" />
-        </label>
-      </div>`
-      )
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-soft" data-gen-shot-img="${i}">⚡ AI 生本段圖</button>
+          <label class="btn btn-sm" style="cursor:pointer;">
+            上傳
+            <input type="file" accept="video/*,image/*" class="hidden" data-shot-upload="${i}" />
+          </label>
+          ${hasAsset ? `<button type="button" class="btn btn-sm btn-danger" data-clear-shot="${i}" title="移除素材">🗑️</button>` : ""}
+        </div>
+      </div>`;
+      })
       .join("");
 
+    wrap.querySelectorAll("[data-gen-shot-img]").forEach((btn) =>
+      btn.addEventListener("click", () => generateShotImage(Number(btn.dataset.genShotImg), btn))
+    );
+    wrap.querySelectorAll("[data-clear-shot]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const idx = Number(btn.dataset.clearShot);
+        cur.shots[idx].asset_file = "";
+        cur.shots[idx].blob_id = "";
+        cur.shots[idx].status = "pending";
+        await persistCurrentTopic(true);
+        renderStudio();
+        toast(`已移除分鏡 #${idx + 1} 素材`);
+      })
+    );
     wrap.querySelectorAll("[data-shot-upload]").forEach((inp) =>
       inp.addEventListener("change", async (e) => {
         const file = e.target.files[0];
@@ -846,6 +890,16 @@
         const s = String(state.recSeconds % 60).padStart(2, "0");
         $("recordTimerLabel").textContent = `${m}:${s} 錄音中...`;
       }, 1000);
+      // Optional smooth auto-scroll teleprompter while recording
+      clearInterval(state.tpScrollTimer);
+      if ($("chkAutoScroll")?.checked) {
+        const box = $("teleprompterBox");
+        state.tpScrollTimer = setInterval(() => {
+          if (box && box.scrollTop + box.clientHeight < box.scrollHeight) {
+            box.scrollTop += 1;
+          }
+        }, 55);
+      }
     } catch (e) {
       toast("無法存取麥克風：" + e.message);
     }
@@ -853,10 +907,129 @@
 
   function stopRecording() {
     clearInterval(state.recInterval);
+    clearInterval(state.tpScrollTimer);
+    const m = String(Math.floor(state.recSeconds / 60)).padStart(2, "0");
+    const s = String(state.recSeconds % 60).padStart(2, "0");
+    $("recordTimerLabel").textContent = `已錄製 ${m}:${s}`;
     $("btnStartRecord").classList.remove("hidden");
     $("btnStopRecord").classList.add("hidden");
     if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
       state.mediaRecorder.stop();
+    }
+  }
+
+  async function deleteVoiceover() {
+    const cur = getCurrentTopic();
+    if (!cur) return;
+    cur.voiceover_file = "";
+    cur.voiceover_filename = "";
+    cur.voiceover_blob_id = "";
+    $("voAudioPlayer").pause();
+    $("voAudioPlayer").removeAttribute("src");
+    $("voAudioPlayer").load();
+    $("recordTimerLabel").textContent = "00:00";
+    await persistCurrentTopic(true);
+    renderStudio();
+    toast("✓ 已刪除本集錄音，可以重新錄製！");
+  }
+
+  async function generateProCover() {
+    const cur = getCurrentTopic();
+    if (!cur) return;
+    const useIp = $("chkUseIpRef").checked;
+    const renderText = $("chkRenderCoverText").checked;
+    const styleKey = $("coverStyleSelect")?.value || "ctr_tech";
+    const emotion = $("imgEmotionSelect").value;
+    const ratio = document.querySelector("input[name='exportRatio']:checked")?.value || "16:9";
+    const st = (state.ipProfile.stickers || []).find((s) => s.id === emotion);
+    const extraHint = $("imgPromptInput").value.trim();
+
+    const coverStyles = {
+      ctr_tech:
+        "YouTube/抖音高點擊率（CTR）科技爆款封面設計：深藍科技漸層背景＋強烈霓虹青藍與明黃高對比光效、單一超清晰視覺焦點、景深虛化、立體漂浮 3D UI 卡片/工具圖示，強烈視覺張力。",
+      editorial_card:
+        "現代 2D 扁平雜誌封面插畫風（Baoyu 5 維度設計）：俐落幾何構圖、高飽和對比色盤、乾淨留白與大膽視覺隱喻、極具辨識度的科技自媒體設計感。",
+      pain_contrast:
+        "強烈左右前後反差對比構圖：左側暗沉紅色混亂痛點（崩潰時間軸/雜亂任務），右側明亮青金色極速完成（自動化發光介面），中間一道閃電分割線製造點擊慾望。",
+      minimal_apple:
+        "極簡高級科技感卡片風：純淨淺灰白／深空黑高級質感背景、俐落玻璃擬態介面元件、極度克制的高級視覺層級。",
+    }[styleKey];
+
+    const coverHeadline = (cur.cover_text || cur.title.slice(0, 12)).trim();
+    const textInstruction = renderText
+      ? `封面大字排版：在安全區（偏上或偏左，避開右下角 20% 平台按鈕遮擋區）放置超大號、粗黑體、高對比描邊繁體中文主標題「${coverHeadline}」，字體筆畫清晰正確、零亂碼、一眼看清！`
+      : "畫面保持純視覺構圖，不要放入任何文字，並預留 35% 乾淨安全區方便後續在剪映加字。";
+
+    const prompt =
+      `你是頂級 YouTube / 抖音自媒體封面美術總監（融合 yt-thumbnail-brief 與 baoyu-cover-image 法則）。\n` +
+      `主題選題：${cur.title}\n` +
+      `視覺方向：${coverStyles}\n` +
+      (cur.cover_visual_brief ? `策劃構圖建議：${cur.cover_visual_brief}\n` : "") +
+      (extraHint ? `補充畫面要求：${extraHint}\n` : "") +
+      (useIp
+        ? `核心主角：嚴格保持參考圖中卡通 IP 角色的臉型、髮型、深色連帽衛衣與畫風 100% 一致（${state.ipProfile.style_prompt}），放在黃金三分線右側或下側，做出強烈情緒動作「${st?.pose || "震驚興奮"}」。\n`
+        : "") +
+      `${textInstruction}\n` +
+      `畫幅比例：${ratio}，整體畫面一眼看懂主題、對比強烈、手機小縮圖下依然超吸睛。`;
+
+    const btn = $("btnGenCoverPro");
+    btn.disabled = true;
+    btn.textContent = "封面設計生成中...";
+    $("imgGenFeedback").textContent = `🎨 正在用 ${imageModelShortName(state.settings.image_model)} 依高點擊率封面規範繪製...`;
+    try {
+      const refUrl = useIp ? state.ipProfile.reference_image || "" : "";
+      const { dataUrl, model } = await callGeminiImage({ prompt, referenceDataUrl: refUrl });
+      state.lastGenImageUrl = dataUrl;
+      $("imgGenPreview").innerHTML = `<img src="${escapeHtml(dataUrl)}" alt="爆款封面" title="點擊放大查看" data-zoom-title="爆款封面（${coverHeadline}）" data-zoom-file="rong_cover.png" />`;
+      $("imgGenBindRow").classList.remove("hidden");
+      $("imgGenFeedback").textContent = `✓ 已由 ${model} 完成爆款封面設計（點圖可放大檢視）！`;
+      toast("🎨 爆款封面生成完成！");
+    } catch (e) {
+      $("imgGenFeedback").textContent = `封面生成失敗：${e.message}`;
+      toast("封面生成失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🎨 一鍵生成爆款封面";
+    }
+  }
+
+  async function generateShotImage(idx, btnEl) {
+    const cur = getCurrentTopic();
+    if (!cur || !cur.shots?.[idx]) return;
+    const sh = cur.shots[idx];
+    const useIp = $("chkUseIpRef").checked;
+    const ratio = document.querySelector("input[name='exportRatio']:checked")?.value || "9:16";
+    const st = (state.ipProfile.stickers || []).find((s) => s.id === sh.sticker);
+
+    const prompt =
+      `你是專業短影片分鏡插畫師（Baoyu-article-illustrator 視覺敘事方法論）。請為影片段落「${sh.time_range}」繪製一張高度貼合內容的專屬配圖：\n` +
+      `影片總主題：${cur.title}\n` +
+      `本段畫面核心：${sh.prompt}\n` +
+      (sh.visual_prompt ? `專業分鏡視覺指令：${sh.visual_prompt}\n` : "") +
+      (useIp
+        ? `角色一致性：如畫面出現人物，嚴格保持參考圖中卡通 IP 角色外觀一致（${state.ipProfile.style_prompt}），表情動作參考「${st?.pose || "自然生動"}」。\n`
+        : "") +
+      `風格與構圖：現代高質感 2D 科技扁平插畫、主體明確、視覺隱喻一看就懂、色彩高對比、畫面乾淨無亂碼文字，畫幅比例 ${ratio}。`;
+
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "生圖中...";
+    }
+    try {
+      const refUrl = useIp ? state.ipProfile.reference_image || "" : "";
+      const { dataUrl } = await callGeminiImage({ prompt, referenceDataUrl: refUrl });
+      cur.shots[idx].asset_file = dataUrl;
+      cur.shots[idx].status = "ready";
+      await persistCurrentTopic(true);
+      renderStudio();
+      toast(`✓ 分鏡 #${idx + 1} 專屬內容配圖已生成並綁定（點縮圖可放大）！`);
+    } catch (e) {
+      toast(`分鏡 #${idx + 1} 生圖失敗：${e.message}`);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = "⚡ AI 生本段圖";
+      }
     }
   }
 
@@ -1375,6 +1548,34 @@
     );
     $("btnStartRecord").addEventListener("click", startRecording);
     $("btnStopRecord").addEventListener("click", stopRecording);
+    $("btnDeleteVoiceover").addEventListener("click", deleteVoiceover);
+    $("btnTpFontUp").addEventListener("click", () => {
+      state.tpFontSize = Math.min(28, state.tpFontSize + 2);
+      $("teleprompterBox").style.fontSize = `${state.tpFontSize}px`;
+    });
+    $("btnTpFontDown").addEventListener("click", () => {
+      state.tpFontSize = Math.max(12, state.tpFontSize - 2);
+      $("teleprompterBox").style.fontSize = `${state.tpFontSize}px`;
+    });
+
+    // Expand / Restore any Studio work card to full width
+    document.querySelectorAll("[data-expand-card]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const card = $(btn.dataset.expandCard);
+        if (!card) return;
+        const expanded = card.classList.toggle("card-expanded");
+        const parentCol = card.parentElement;
+        if (parentCol && (parentCol.id === "studioColLeft" || parentCol.id === "studioColRight")) {
+          const grid = $("studioGrid");
+          if (expanded) {
+            grid.style.gridTemplateColumns = "1fr";
+          } else if (!grid.querySelector(".card-expanded")) {
+            grid.style.gridTemplateColumns = "";
+          }
+        }
+        btn.textContent = expanded ? "⤡ 還原" : "⤢ 放大";
+      })
+    );
     $("audioFileInput").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1399,6 +1600,7 @@
         toast(`已切換生圖模型：${imageModelShortName(c.dataset.imgmodel)}`);
       })
     );
+    $("btnGenCoverPro").addEventListener("click", generateProCover);
     $("btnGenImage").addEventListener("click", generateStudioImage);
     $("btnBindCover").addEventListener("click", async () => {
       const cur = getCurrentTopic();

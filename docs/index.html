@@ -135,7 +135,7 @@
               <div id="topicListContainer"></div>
             </div>
 
-            <div class="card stack-md" id="topicDetailCard">
+            <div class="card stack-md resizable-card" id="topicDetailCard">
               <div class="row-between" style="border-bottom: 1px solid var(--border); padding-bottom: 12px;">
                 <div style="flex: 1; min-width: 200px;">
                   <div class="row-wrap" style="margin-bottom: 6px;">
@@ -146,7 +146,12 @@
                   <input id="tdTitleInput" class="input" style="font-weight: 700; font-size: 15px;" placeholder="選題標題" />
                 </div>
                 <div class="row-wrap">
-                  <button id="btnAiGenerateScript" class="btn btn-soft" type="button">✨ AI 一鍵整理腳本</button>
+                  <select id="scriptSkillSelect" class="select" style="width: 195px; padding: 6px 8px;">
+                    <option value="viral_hook">🔥 爆款痛點實測（黃金3秒）</option>
+                    <option value="tutorial_step">💡 實操乾貨拆解（教學流）</option>
+                    <option value="money_case">💰 大學生變現拆解（反差流）</option>
+                  </select>
+                  <button id="btnAiGenerateScript" class="btn btn-soft" type="button">✨ AI 專業寫稿</button>
                   <button id="btnGoStudio" class="btn btn-primary" type="button">進入錄製與剪輯 →</button>
                 </div>
               </div>
@@ -219,20 +224,29 @@
             </div>
           </div>
 
-          <div class="split-studio">
+          <div class="split-studio" id="studioGrid">
             <!-- Left: Voiceover + Video Upload -->
-            <div class="stack-md">
-              <div class="card stack-sm">
+            <div class="stack-md" id="studioColLeft">
+              <div class="card stack-sm resizable-card" id="cardStudioA">
                 <div class="row-between">
-                  <strong>A. 旁白配音（內建提詞器）</strong>
-                  <div class="chips" id="voModeChips">
-                    <button class="chip active" data-vomode="record">🎙️ 網頁錄音</button>
-                    <button class="chip" data-vomode="upload">📁 上傳音頻</button>
+                  <strong>A. 旁白配音（可拉大提詞器）</strong>
+                  <div class="row-wrap">
+                    <button id="btnTpFontDown" class="btn btn-sm" type="button" title="縮小字體">A-</button>
+                    <button id="btnTpFontUp" class="btn btn-sm" type="button" title="放大字體">A+</button>
+                    <label class="row-wrap muted" style="font-size: 12px; cursor: pointer;">
+                      <input id="chkAutoScroll" type="checkbox" checked />
+                      <span>自動捲動</span>
+                    </label>
+                    <div class="chips" id="voModeChips">
+                      <button class="chip active" data-vomode="record">🎙️ 錄音</button>
+                      <button class="chip" data-vomode="upload">📁 上傳</button>
+                    </div>
+                    <button class="btn btn-sm" type="button" data-expand-card="cardStudioA" title="放大 / 還原寬度">⤢ 放大</button>
                   </div>
                 </div>
 
-                <div id="teleprompterBox" class="card" style="background: var(--bg); max-height: 130px; overflow-y: auto; font-size: 13px; line-height: 1.7; padding: 12px;">
-                  （這裡會自動顯示本選題的逐字稿，讓你邊唸邊錄音）
+                <div id="teleprompterBox" class="teleprompter-box">
+                  （這裡會自動顯示本選題的逐字稿，可拖拉右下角自由調整高度）
                 </div>
 
                 <div id="voRecordBox" class="row-wrap">
@@ -248,53 +262,76 @@
                 <div id="voPlayerWrap" class="hidden stack-sm" style="padding-top: 6px;">
                   <div class="row-between">
                     <span id="voFileName" class="pill pill-success">已綁定配音</span>
+                    <button id="btnDeleteVoiceover" class="btn btn-sm btn-danger" type="button">🗑️ 刪除錄音</button>
                   </div>
                   <audio id="voAudioPlayer" controls style="width: 100%; height: 36px;"></audio>
                 </div>
               </div>
 
-              <div class="card stack-sm">
+              <div class="card stack-sm resizable-card" id="cardStudioB">
                 <div class="row-between">
-                  <strong>B. 實操錄屏與分鏡素材綁定</strong>
-                  <span class="muted" style="font-size: 12px;">推薦用 FocuSee / OBS 錄製</span>
+                  <div>
+                    <strong>B. 分鏡素材（每段可直接 AI 生圖或上傳錄屏）</strong>
+                    <div class="muted" style="font-size: 12px;">按每個分鏡的「⚡ AI 生本段圖」可根據該段講稿直出高契合度插圖</div>
+                  </div>
+                  <button class="btn btn-sm" type="button" data-expand-card="cardStudioB" title="放大 / 還原寬度">⤢ 放大</button>
                 </div>
                 <div id="studioShotUploads" class="stack-sm"></div>
               </div>
             </div>
 
             <!-- Right: Direct Nano Banana Image Gen + Jianying Export -->
-            <div class="stack-md">
-              <div class="card stack-sm">
+            <div class="stack-md" id="studioColRight">
+              <div class="card stack-sm resizable-card" id="cardStudioC">
                 <div class="row-between">
-                  <strong>C. AI 封面與配圖生成（Gemini 直出）</strong>
-                  <div class="chips" id="imgModelChips">
-                    <button class="chip active" data-imgmodel="gemini-nano-banana-2.1">🍌 NB 2.1 快速</button>
-                    <button class="chip" data-imgmodel="gemini-nano-banana-3">🍌 NB 3 旗艦</button>
-                    <button class="chip" data-imgmodel="gemini-3-pro-image">🍌 Pro 封面</button>
+                  <strong>C. 專業封面 & 內容配圖（融合 Baoyu 5 維度 + CTR 法則）</strong>
+                  <div class="row-wrap">
+                    <div class="chips" id="imgModelChips">
+                      <button class="chip active" data-imgmodel="gemini-nano-banana-2.1">🍌 NB 2.1</button>
+                      <button class="chip" data-imgmodel="gemini-nano-banana-3">🍌 NB 3</button>
+                      <button class="chip" data-imgmodel="gemini-3-pro-image">🍌 Pro</button>
+                    </div>
+                    <button class="btn btn-sm" type="button" data-expand-card="cardStudioC" title="放大 / 還原寬度">⤢ 放大</button>
                   </div>
+                </div>
+
+                <div class="grid-2" style="font-size: 12.5px;">
+                  <select id="coverStyleSelect" class="select" style="padding: 6px 8px;">
+                    <option value="ctr_tech">⚡ 爆款科技衝擊（高點擊 CTR 封面）</option>
+                    <option value="editorial_card">🎨 2D 卡通雜誌風（清爽高質感）</option>
+                    <option value="pain_contrast">🔥 紅黑痛點反差（前後對比強）</option>
+                    <option value="minimal_apple">✨ 極簡資訊圖卡片（高留存教學）</option>
+                  </select>
+                  <select id="imgEmotionSelect" class="select" style="padding: 6px 8px;">
+                    <option value="shock">IP表情：發現神器震驚</option>
+                    <option value="explain">IP表情：實操講解</option>
+                    <option value="money">IP表情：變現雙眼發光</option>
+                    <option value="pitfall">IP表情：踩坑冒冷汗</option>
+                    <option value="coding">IP表情：專注敲代碼</option>
+                    <option value="like">IP表情：結尾比讚</option>
+                  </select>
                 </div>
 
                 <div class="row-between" style="font-size: 12.5px;">
                   <label class="row-wrap" style="cursor: pointer;">
                     <input id="chkUseIpRef" type="checkbox" checked />
-                    <span>鎖定個人 IP 角色參考圖</span>
+                    <span>鎖定個人 IP 角色</span>
                   </label>
-                  <select id="imgEmotionSelect" class="select" style="width: 150px; padding: 4px 8px;">
-                    <option value="explain">表情：實操講解</option>
-                    <option value="shock">表情：發現神器震驚</option>
-                    <option value="money">表情：變現雙眼發光</option>
-                    <option value="pitfall">表情：踩坑冒冷汗</option>
-                    <option value="coding">表情：敲筆電</option>
-                    <option value="like">表情：結尾比讚</option>
-                  </select>
+                  <label class="row-wrap" style="cursor: pointer;">
+                    <input id="chkRenderCoverText" type="checkbox" checked />
+                    <span>把「封面大字」直接畫進圖裡</span>
+                  </label>
                 </div>
 
-                <textarea id="imgPromptInput" class="textarea" rows="3" placeholder="描述你想生成的開場配圖或高點擊封面畫面..."></textarea>
+                <textarea id="imgPromptInput" class="textarea" rows="3" placeholder="留空或微調：系統會自動結合本集標題、封面大字、視覺構圖法則與你的 IP 角色生圖..."></textarea>
 
-                <button id="btnGenImage" class="btn btn-primary" style="width: 100%;" type="button">⚡ 一鍵生成圖片</button>
+                <div class="row-wrap">
+                  <button id="btnGenCoverPro" class="btn btn-primary" style="flex: 1;" type="button">🎨 一鍵生成爆款封面</button>
+                  <button id="btnGenImage" class="btn btn-soft" type="button">⚡ 按上方詞生配圖</button>
+                </div>
 
                 <div id="imgGenFeedback" class="muted" style="font-size: 12px;"></div>
-                <div id="imgGenPreview" class="preview-img-box" style="height: 180px;">點擊「⚡ 一鍵生成圖片」直接出圖</div>
+                <div id="imgGenPreview" class="preview-img-box" style="height: 200px;">點擊「🎨 一鍵生成爆款封面」直接出高點擊率封面（點圖可放大）</div>
                 <div id="imgGenBindRow" class="row-wrap hidden">
                   <button id="btnBindCover" class="btn btn-sm btn-soft" type="button">設為本集封面</button>
                   <button id="btnBindShot1" class="btn btn-sm" type="button">綁定到分鏡 #1</button>
@@ -302,10 +339,13 @@
               </div>
 
               <!-- Jianying Export -->
-              <div class="card stack-sm" style="border-width: 2px;">
+              <div class="card stack-sm resizable-card" id="cardStudioD" style="border-width: 2px;">
                 <div class="row-between">
                   <strong>D. 半自動剪輯 & 剪映草稿輸出</strong>
-                  <span class="pill">JSON + SRT + 素材包</span>
+                  <div class="row-wrap">
+                    <span class="pill">JSON + SRT + 素材包</span>
+                    <button class="btn btn-sm" type="button" data-expand-card="cardStudioD" title="放大 / 還原寬度">⤢ 放大</button>
+                  </div>
                 </div>
 
                 <div class="timeline-box">

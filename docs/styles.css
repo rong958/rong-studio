@@ -330,6 +330,40 @@ button, input, textarea, select {
   box-shadow: var(--shadow);
 }
 
+.resizable-card {
+  resize: vertical;
+  overflow: auto;
+  min-height: 180px;
+}
+
+.card-expanded {
+  grid-column: 1 / -1 !important;
+}
+
+.teleprompter-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  min-height: 220px;
+  height: 250px;
+  resize: vertical;
+  overflow-y: auto;
+  font-size: 16px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+}
+
+.shot-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  object-fit: cover;
+  cursor: zoom-in;
+  flex-shrink: 0;
+}
+
 .input, .textarea, .select {
   width: 100%;
   padding: 8px 11px;
