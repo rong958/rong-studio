@@ -257,6 +257,19 @@
     throw new Error("模型未回傳圖片（請嘗試切換 Nano Banana 模型或簡化描述）");
   }
 
+  function openLightbox(src, title, filename = "rong_studio_image.png") {
+    if (!src) return;
+    $("lightboxTitle").textContent = title || "大圖預覽";
+    $("lightboxImg").src = src;
+    $("lightboxDownload").href = src;
+    $("lightboxDownload").setAttribute("download", filename);
+    $("imageLightboxModal").classList.remove("hidden");
+  }
+
+  function closeLightbox() {
+    $("imageLightboxModal").classList.add("hidden");
+  }
+
   // ==================== Navigation ====================
   function switchPage(page) {
     state.page = page;
@@ -760,7 +773,7 @@
 
     if (cur.cover_file) {
       state.lastGenImageUrl = cur.cover_file;
-      $("imgGenPreview").innerHTML = `<img src="${escapeHtml(cur.cover_file)}" alt="封面預覽" />`;
+      $("imgGenPreview").innerHTML = `<img src="${escapeHtml(cur.cover_file)}" alt="封面預覽" title="點擊放大查看" data-zoom-title="本集封面預覽" data-zoom-file="rong_studio_cover.png" />`;
       $("imgGenBindRow").classList.remove("hidden");
     }
 
@@ -856,7 +869,7 @@
       const refUrl = useIp ? state.ipProfile.reference_image || "" : "";
       const { dataUrl, model } = await callGeminiImage({ prompt, referenceDataUrl: refUrl });
       state.lastGenImageUrl = dataUrl;
-      $("imgGenPreview").innerHTML = `<img src="${escapeHtml(dataUrl)}" alt="AI生成圖" />`;
+      $("imgGenPreview").innerHTML = `<img src="${escapeHtml(dataUrl)}" alt="AI生成圖" title="點擊放大查看" data-zoom-title="AI 生成素材預覽" data-zoom-file="rong_studio_cover.png" />`;
       $("imgGenBindRow").classList.remove("hidden");
       $("imgGenFeedback").textContent = `✓ 已由 ${model} 生成完成！`;
       toast("圖片一鍵生成成功！");
@@ -912,7 +925,7 @@
     $("ipStylePromptInput").value = ip.style_prompt || "";
 
     if (ip.reference_image) {
-      $("ipRefPreview").innerHTML = `<img src="${escapeHtml(ip.reference_image)}" alt="IP基準圖" style="object-fit:contain;" />`;
+      $("ipRefPreview").innerHTML = `<img src="${escapeHtml(ip.reference_image)}" alt="IP基準圖" title="點擊放大查看" data-zoom-title="個人 IP 主基準圖" data-zoom-file="rong_ip_master.png" style="object-fit:contain;" />`;
     } else {
       $("ipRefPreview").textContent = "尚未設定主基準圖：上傳自拍或填寫下方描述，點「⚡ 一鍵生成卡通基準圖」";
     }
@@ -921,17 +934,18 @@
     grid.innerHTML = (ip.stickers || [])
       .map((st, idx) => {
         const imgHtml = st.image
-          ? `<img src="${escapeHtml(st.image)}" alt="${escapeHtml(st.label)}" style="object-fit:contain;" />`
+          ? `<img src="${escapeHtml(st.image)}" alt="${escapeHtml(st.label)}" title="點擊放大查看" data-zoom-title="${escapeHtml(st.label)}" data-zoom-file="rong_sticker_${escapeHtml(st.id)}.png" style="object-fit:contain;" />`
           : `<span>[ 待生成 ]</span>`;
         return `
         <div class="card stack-sm" style="padding: 10px; background: var(--bg);">
-          <div class="preview-img-box" style="height: 120px;">
+          <div class="preview-img-box ${st.image ? "checkerboard-bg" : ""}" style="height: 120px;">
             ${imgHtml}
           </div>
           <div style="font-weight: 700; font-size: 12.5px;">${escapeHtml(st.label)}</div>
           <div class="muted" style="font-size: 11.5px; min-height: 32px;">${escapeHtml(st.pose)}</div>
           <div class="row-wrap" style="gap: 6px; margin-top: 2px;">
-            <button type="button" class="btn btn-sm btn-primary" style="flex:1;" data-gen-sticker="${idx}">⚡ 一鍵生成</button>
+            <button type="button" class="btn btn-sm btn-primary" style="flex:1;" data-gen-sticker="${idx}">⚡ 單張重抽</button>
+            ${st.image ? `<a href="${escapeHtml(st.image)}" download="rong_sticker_${escapeHtml(st.id)}.png" class="btn btn-sm" style="text-decoration:none;" title="下載透明PNG">⬇</a>` : ""}
             <label class="btn btn-sm" style="cursor: pointer;">
               上傳
               <input type="file" accept="image/*" class="hidden" data-sticker-idx="${idx}" />
@@ -1046,31 +1060,70 @@
     }
   }
 
+  async function sliceUploadedStickerSheet(file) {
+    if (!file) return;
+    setIpProgress("✂️ 正在自動切分 6 格合圖並去除外圍白底成透明 PNG...");
+    try {
+      const sliced = await window.RongWeb.sliceStickerSheetBrowser(file);
+      for (const st of state.ipProfile.stickers) {
+        if (sliced[st.id]) st.image = sliced[st.id];
+      }
+      if (!state.ipProfile.reference_image && sliced.explain) {
+        state.ipProfile.reference_image = sliced.explain;
+      }
+      await saveIpProfile(true);
+      renderIpPage();
+      toast("✓ 已將 6 格合圖自動切分成 6 張透明 PNG 貼紙並存檔！");
+    } catch (e) {
+      toast("切分失敗：" + e.message);
+    } finally {
+      setIpProgress("");
+    }
+  }
+
   async function generateAllIpStickers() {
     await saveIpProfile(true);
     if (!requireApiKey()) return;
 
     const btn = $("btnGenAllStickers");
     btn.disabled = true;
-    let okCount = 0;
-    const total = state.ipProfile.stickers.length;
+    btn.textContent = "生成 6 格合圖並切分中...";
+    setIpProgress(`🍌 正在用 ${imageModelShortName(state.settings.image_model)} 一次生成 2×3 同風格六格貼紙合圖（只扣 1 次生圖額度）...`);
 
-    for (let i = 0; i < total; i++) {
-      const st = state.ipProfile.stickers[i];
-      btn.textContent = `生成中 (${i + 1}/${total})...`;
-      setIpProgress(`🍌 正在批量生成第 ${i + 1} / ${total} 張：${st.label}...`);
-      const ok = await generateSingleIpSticker(i);
-      if (ok) okCount++;
-      else break;
-    }
+    try {
+      const poseLines = state.ipProfile.stickers
+        .map((s, idx) => `第 ${idx + 1} 格 (${s.label})：${s.pose}`)
+        .join("\n");
 
-    setIpProgress("");
-    btn.disabled = false;
-    btn.textContent = "⚡ 一鍵生成 6 連情緒貼紙";
-    if (okCount === total) {
-      toast("🎉 全部 6 張透明情緒貼紙已一鍵生成並存檔！");
-    } else if (okCount > 0) {
-      toast(`已完成 ${okCount} / ${total} 張貼紙，其餘可單張點擊重試。`);
+      const prompt =
+        `嚴格保持參考圖中人物的臉型、髮型、深色連帽衛衣、配件與畫風 100% 一致。\n` +
+        `外觀設定：${state.ipProfile.style_prompt}\n` +
+        `請生成一張高解析度、直式 2 欄 × 3 列的「6 格卡通貼紙合圖」（純白背景 #FFFFFF，6 個角色平均整齊排列在 2×3 網格內、彼此留有清楚白邊間距、不要畫網格黑線、每個角色外圍保留白色貼紙描邊、完全不要任何文字）：\n` +
+        poseLines;
+
+      const { dataUrl } = await callGeminiImage({
+        prompt,
+        referenceDataUrl: state.ipProfile.reference_image || "",
+      });
+
+      setIpProgress("✂️ 合圖生成完成！正在自動切分成 6 張透明底 PNG 貼紙...");
+      const resp = await fetch(dataUrl);
+      const blob = await resp.blob();
+      const file = new File([blob], "ip_6pack_sheet.png", { type: blob.type || "image/png" });
+      const sliced = await window.RongWeb.sliceStickerSheetBrowser(file);
+
+      for (const st of state.ipProfile.stickers) {
+        if (sliced[st.id]) st.image = sliced[st.id];
+      }
+      await saveIpProfile(true);
+      renderIpPage();
+      toast("🎉 同風格 6 連情緒貼紙已一次生成並自動切分去背完成！");
+    } catch (e) {
+      toast("6 連生成失敗：" + e.message);
+    } finally {
+      setIpProgress("");
+      btn.disabled = false;
+      btn.textContent = "⚡ 一鍵生成 6 連並切分";
     }
   }
 
@@ -1384,6 +1437,11 @@
     });
     $("btnGenIpBase").addEventListener("click", generateIpMasterCharacter);
     $("btnGenAllStickers").addEventListener("click", generateAllIpStickers);
+    $("ipSliceSheetInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) sliceUploadedStickerSheet(file);
+      e.target.value = "";
+    });
     $("btnSaveIpProfile").addEventListener("click", () => saveIpProfile(false));
 
     // Settings
@@ -1396,6 +1454,21 @@
     $("closeSettingsBtn").addEventListener("click", () => $("settingsModal").classList.add("hidden"));
     $("btnTestApiKey").addEventListener("click", testApiKeyConnection);
     $("saveSettingsBtn").addEventListener("click", saveSettings);
+
+    // Click any preview image to open Lightbox zoom viewer
+    document.addEventListener("click", (e) => {
+      const img = e.target.closest(".preview-img-box img");
+      if (img && img.src) {
+        openLightbox(img.src, img.dataset.zoomTitle || img.alt, img.dataset.zoomFile || "rong_studio_image.png");
+      }
+    });
+    $("closeLightboxBtn").addEventListener("click", closeLightbox);
+    $("imageLightboxModal").addEventListener("click", (e) => {
+      if (e.target.id === "imageLightboxModal") closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeLightbox();
+    });
 
     $("btnExportBackup").addEventListener("click", () => {
       const data = {

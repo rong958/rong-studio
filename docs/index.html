@@ -404,10 +404,16 @@
             <div class="card stack-md">
               <div class="row-between">
                 <div>
-                  <strong>6 連常用情緒貼紙包（自動透明去背 PNG）</strong>
-                  <div class="muted" style="font-size: 12px;">依據左側基準圖直連生成，保持臉型、髮型與服裝 100% 一致</div>
+                  <strong>6 連常用情緒貼紙包（同圖同風格 · 自動切分透明 PNG）</strong>
+                  <div class="muted" style="font-size: 12px;">一次生成一張 2×3 六格合圖並自動切分去背（風格 100% 一致、更省贈金），也可直接上傳現有 6 格合圖自動切</div>
                 </div>
-                <button id="btnGenAllStickers" class="btn btn-primary" type="button">⚡ 一鍵生成 6 連情緒貼紙</button>
+                <div class="row-wrap">
+                  <label class="btn btn-sm btn-soft" style="cursor: pointer;">
+                    ✂️ 上傳 6 格合圖切分
+                    <input id="ipSliceSheetInput" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  <button id="btnGenAllStickers" class="btn btn-primary" type="button">⚡ 一鍵生成 6 連並切分</button>
+                </div>
               </div>
               <div id="ipStickersGrid" class="grid-3"></div>
             </div>
@@ -522,6 +528,22 @@
           </label>
         </div>
         <button id="saveSettingsBtn" class="btn btn-primary" type="button">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="imageLightboxModal" class="modal-backdrop hidden">
+    <div class="modal-card stack-md" style="max-width: 760px;">
+      <div class="row-between">
+        <strong id="lightboxTitle">大圖預覽</strong>
+        <div class="row-wrap">
+          <a id="lightboxDownload" href="#" download="rong_studio_image.png" class="btn btn-sm btn-primary" style="text-decoration:none;">⬇ 下載圖片</a>
+          <button id="closeLightboxBtn" class="btn btn-sm" type="button">關閉</button>
+        </div>
+      </div>
+      <div class="checkerboard-bg" style="border-radius: 10px; border: 1px solid var(--border); padding: 12px; display: flex; align-items: center; justify-content: center; max-height: 70vh; overflow: hidden;">
+        <img id="lightboxImg" src="" alt="大圖預覽" style="max-width: 100%; max-height: 66vh; object-fit: contain; border-radius: 6px;" />
       </div>
     </div>
   </div>
