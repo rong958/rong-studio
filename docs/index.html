@@ -14,13 +14,13 @@
         <div class="brand-logo">RS</div>
         <div>
           <div class="brand-title">Rong Studio</div>
-          <div class="brand-sub">大學生不露臉 AI 自媒體工作台 · V1</div>
+          <div class="brand-sub">大學生不露臉 AI 自媒體工作台 · Gemini API 直連版</div>
         </div>
       </div>
       <div class="topbar-actions">
-        <span id="modePill" class="mode-pill">偵測連線中...</span>
+        <span id="apiStatusPill" class="mode-pill">未設定 API Key</span>
         <button id="themeToggleBtn" class="btn btn-sm" type="button">🌓 主題</button>
-        <button id="openSettingsBtn" class="btn btn-sm" type="button">⚙ 系統設定</button>
+        <button id="openSettingsBtn" class="btn btn-sm btn-primary" type="button">⚙ API 與設定</button>
       </div>
     </header>
 
@@ -68,9 +68,9 @@
 
         <div class="stack-sm">
           <div class="sidebar-status">
-            <strong>目前工作台狀態</strong>
-            <div id="statusAiEngine">AI：免費 Gemini / 模板</div>
-            <div id="statusImgEngine">生圖：🎬 Google Flow</div>
+            <strong>Gemini 直連狀態</strong>
+            <div id="statusTextModel">文字：gemini-2.5-flash</div>
+            <div id="statusImgModel">生圖：Nano Banana 2</div>
             <div id="statusDraftDir">剪映夾：尚未授權</div>
           </div>
           <button id="btnBindJianyingDir" class="btn btn-sm" type="button">📂 授權本機剪映草稿夾</button>
@@ -80,9 +80,9 @@
 
       <!-- Main Viewport -->
       <main class="main-content">
-        <div id="cloudBanner" class="banner-info hidden">
-          <span>🌐 <strong>純網頁完全體已啟動（免開 start.bat！）</strong>— 所有選題、錄音與 Google Flow 貼紙皆永久存在本機瀏覽器資料庫；點左側 <strong>📂 授權本機剪映草稿夾</strong> 後即可直接從網頁輸出剪映草稿。</span>
-          <button id="btnBannerBindDir" class="btn btn-sm btn-primary" type="button">📂 立即綁定剪映夾</button>
+        <div id="apiKeyBanner" class="banner-info hidden">
+          <span>🔑 <strong>首次使用請先填入你的 Google Gemini API Key</strong>（存在你本機瀏覽器，不會上傳伺服器），填完立即解鎖全站一鍵評分、一鍵寫稿與一鍵生成個人 IP 6 連貼紙！</span>
+          <button id="btnBannerOpenSettings" class="btn btn-sm btn-primary" type="button">填入 API Key</button>
         </div>
 
         <!-- ==================== PAGE 1: 情報雷達 ==================== -->
@@ -90,10 +90,11 @@
           <div class="page-head">
             <div>
               <h1 class="page-title">① AI 情報雷達</h1>
-              <p class="page-desc">自動追蹤 GitHub 熱門開源、YouTube AI 博主，並支援貼上 X / 任何連結一鍵入庫</p>
+              <p class="page-desc">抓取 GitHub 熱門開源與 YouTube AI 頻道，一鍵用 Gemini 翻譯摘要並評出大學生變現價值分</p>
             </div>
             <div class="row-wrap">
               <button id="openManualUrlBtn" class="btn" type="button">+ 手動貼入連結</button>
+              <button id="aiScoreRadarBtn" class="btn btn-soft" type="button">✨ AI 翻譯與評分</button>
               <button id="syncRadarBtn" class="btn btn-primary" type="button">↻ 立即抓取情報</button>
             </div>
           </div>
@@ -118,7 +119,7 @@
           <div class="page-head">
             <div>
               <h1 class="page-title">② 選題清單與 AI 腳本整理</h1>
-              <p class="page-desc">選中感興趣的項目，一鍵生成爆款標題、大學生不露臉口播逐字稿與錄屏分鏡表</p>
+              <p class="page-desc">選中項目後直連 Gemini API，一鍵生成爆款標題、大學生不露臉口播逐字稿與錄屏分鏡表</p>
             </div>
             <button id="createBlankTopicBtn" class="btn" type="button">+ 空白新建選題</button>
           </div>
@@ -169,11 +170,11 @@
                   <strong>B. 口播逐字稿（不露臉人設）</strong>
                   <div class="row-wrap">
                     <span id="tdDurationEst" class="muted mono" style="font-size: 12px;">預估 01:20</span>
-                    <button id="btnConciseScript" class="btn btn-sm" type="button">精簡口語化</button>
-                    <button id="btnRewriteHook" class="btn btn-sm" type="button">重寫開頭鉤子</button>
+                    <button id="btnConciseScript" class="btn btn-sm" type="button">✨ 精簡口語化</button>
+                    <button id="btnRewriteHook" class="btn btn-sm" type="button">✨ 重寫開頭鉤子</button>
                   </div>
                 </div>
-                <textarea id="tdScriptInput" class="textarea" rows="7" placeholder="點上方「✨ AI 一鍵整理腳本」自動生成，或直接手寫逐字稿..."></textarea>
+                <textarea id="tdScriptInput" class="textarea" rows="7" placeholder="點上方「✨ AI 一鍵整理腳本」由 Gemini 直接生成，或手寫逐字稿..."></textarea>
               </div>
 
               <!-- Shots table -->
@@ -221,7 +222,6 @@
           <div class="split-studio">
             <!-- Left: Voiceover + Video Upload -->
             <div class="stack-md">
-              <!-- Voiceover -->
               <div class="card stack-sm">
                 <div class="row-between">
                   <strong>A. 旁白配音（內建提詞器）</strong>
@@ -253,7 +253,6 @@
                 </div>
               </div>
 
-              <!-- Screen recording uploads per shot -->
               <div class="card stack-sm">
                 <div class="row-between">
                   <strong>B. 實操錄屏與分鏡素材綁定</strong>
@@ -263,23 +262,22 @@
               </div>
             </div>
 
-            <!-- Right: AI Image Gen + Jianying Export -->
+            <!-- Right: Direct Nano Banana Image Gen + Jianying Export -->
             <div class="stack-md">
-              <!-- AI Image Generator -->
               <div class="card stack-sm">
                 <div class="row-between">
-                  <strong>C. AI 素材 / 封面生成</strong>
-                  <div class="chips" id="imgEngineChips">
-                    <button class="chip active" data-imgeng="nanobanana">🍌 Nano Banana</button>
-                    <button class="chip" data-imgeng="aistudio">🧪 Google AI Studio</button>
-                    <button class="chip" data-imgeng="flow">🎬 Google Flow</button>
+                  <strong>C. AI 封面與配圖生成（Gemini 直出）</strong>
+                  <div class="chips" id="imgModelChips">
+                    <button class="chip active" data-imgmodel="gemini-3.1-flash-image">🍌 NB2 快速</button>
+                    <button class="chip" data-imgmodel="gemini-nano-banana-3">🍌 NB3 旗艦</button>
+                    <button class="chip" data-imgmodel="gemini-3-pro-image">🍌 Pro 封面</button>
                   </div>
                 </div>
 
                 <div class="row-between" style="font-size: 12.5px;">
                   <label class="row-wrap" style="cursor: pointer;">
                     <input id="chkUseIpRef" type="checkbox" checked />
-                    <span>帶入個人 IP 角色一致性設定</span>
+                    <span>鎖定個人 IP 角色參考圖</span>
                   </label>
                   <select id="imgEmotionSelect" class="select" style="width: 150px; padding: 4px 8px;">
                     <option value="explain">表情：實操講解</option>
@@ -291,17 +289,12 @@
                   </select>
                 </div>
 
-                <textarea id="imgPromptInput" class="textarea" rows="3" placeholder="描述你想生成的開場配圖或封面畫面..."></textarea>
+                <textarea id="imgPromptInput" class="textarea" rows="3" placeholder="描述你想生成的開場配圖或高點擊封面畫面..."></textarea>
 
-                <div class="row-wrap">
-                  <button id="btnGenImage" class="btn btn-primary" type="button">⚡ 生成 / 複製並開引擎</button>
-                  <button id="btnCopyImgPrompt" class="btn btn-sm" type="button">📋 複製詞</button>
-                  <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">AI Studio ↗</a>
-                  <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Google Flow ↗</a>
-                </div>
+                <button id="btnGenImage" class="btn btn-primary" style="width: 100%;" type="button">⚡ 一鍵生成圖片</button>
 
-                <div id="imgGenFeedback" class="muted" style="font-size: 12px;">💡 小技巧：在 Google Flow / AI Studio 生完圖後，直接右鍵「複製圖片」，回到這裡按 <strong>Ctrl+V</strong> 免下載直接貼進來！</div>
-                <div id="imgGenPreview" class="preview-img-box">尚未生成圖片（生好後可直接綁定到封面或分鏡）</div>
+                <div id="imgGenFeedback" class="muted" style="font-size: 12px;"></div>
+                <div id="imgGenPreview" class="preview-img-box" style="height: 180px;">點擊「⚡ 一鍵生成圖片」直接出圖</div>
                 <div id="imgGenBindRow" class="row-wrap hidden">
                   <button id="btnBindCover" class="btn btn-sm btn-soft" type="button">設為本集封面</button>
                   <button id="btnBindShot1" class="btn btn-sm" type="button">綁定到分鏡 #1</button>
@@ -317,7 +310,7 @@
 
                 <div class="timeline-box">
                   <div class="track-row"><span class="track-label">字幕軌</span><div id="tlSubtitle" class="track-bar highlight">自動切分逐字稿字幕 (.srt + 剪映字幕軌)</div></div>
-                  <div class="track-row"><span class="track-label">IP貼紙</span><div id="tlSticker" class="track-bar">依分鏡自動打包對應卡通 IP 貼紙</div></div>
+                  <div class="track-row"><span class="track-label">IP貼紙</span><div id="tlSticker" class="track-bar">依分鏡自動打包對應透明卡通 IP 貼紙</div></div>
                   <div class="track-row"><span class="track-label">畫面軌</span><div id="tlVideo" class="track-bar">實操錄屏 + AI 開場配圖</div></div>
                   <div class="track-row"><span class="track-label">配音軌</span><div id="tlAudio" class="track-bar">尚未綁定旁白音頻</div></div>
                 </div>
@@ -353,7 +346,7 @@
                   <div id="exportResultTip" style="font-size: 12.5px;"></div>
                   <div id="exportResultPath" class="mono muted" style="font-size: 11.5px; word-break: break-all;"></div>
                   <div class="row-wrap">
-                    <button id="btnOpenDraftFolder" class="btn btn-sm" type="button">📂 開啟／重選草稿夾</button>
+                    <button id="btnOpenDraftFolder" class="btn btn-sm" type="button">📂 重選草稿夾</button>
                     <button id="btnCopyPublishCopy" class="btn btn-sm" type="button">📋 複製標題與文案</button>
                   </div>
                 </div>
@@ -362,36 +355,25 @@
           </div>
         </section>
 
-        <!-- ==================== PAGE 4: 個人 IP 角色庫 ==================== -->
+        <!-- ==================== PAGE 4: 個人 IP 角色庫（全自動一鍵生成） ==================== -->
         <section id="page-ip" class="page-section hidden">
           <div class="page-head">
             <div>
               <h1 class="page-title">④ 個人 IP 卡通角色庫</h1>
-              <p class="page-desc">上傳基準圖後，可直接按「AI 生成」產出同角色 6 連情緒貼紙，自動套用到封面與剪映草稿</p>
+              <p class="page-desc">上傳自拍或描述風格 → 一鍵直連 Nano Banana 生成卡通基準圖與 6 張透明底情緒貼紙，自動存檔供剪映使用</p>
             </div>
             <div class="row-wrap">
-              <div class="chips" id="ipImgEngineChips">
-                <button class="chip active" data-imgeng="nanobanana">🍌 Nano Banana</button>
-                <button class="chip" data-imgeng="aistudio">🧪 Google AI Studio</button>
-                <button class="chip" data-imgeng="flow">🎬 Google Flow</button>
+              <div class="chips" id="ipImgModelChips">
+                <button class="chip active" data-imgmodel="gemini-3.1-flash-image">🍌 NB2 快速</button>
+                <button class="chip" data-imgmodel="gemini-nano-banana-3">🍌 NB3 旗艦</button>
+                <button class="chip" data-imgmodel="gemini-3-pro-image">🍌 Pro 精修</button>
               </div>
-              <button id="btnCopyIpPrompt" class="btn" type="button">📋 複製角色固定詞</button>
-              <button id="btnSaveIpProfile" class="btn btn-primary" type="button">💾 儲存角色設定</button>
+              <button id="btnSaveIpProfile" class="btn" type="button">💾 儲存設定</button>
             </div>
           </div>
 
-          <div id="ipGenResultBanner" class="banner-info hidden" style="flex-direction: column; align-items: stretch; gap: 8px;">
-            <div class="row-between">
-              <strong id="ipGenBannerTitle">⚡ 角色生圖提示詞已準備好</strong>
-              <div class="row-wrap">
-                <button id="btnCopyIpGenPrompt" class="btn btn-sm btn-primary" type="button">📋 一鍵複製提示詞</button>
-                <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Google AI Studio ↗</a>
-                <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none;">Google Flow ↗</a>
-                <button id="btnCloseIpBanner" class="btn btn-sm" type="button">關閉</button>
-              </div>
-            </div>
-            <div id="ipGenBannerDesc" class="muted" style="font-size: 12px;"></div>
-            <pre id="ipGenPromptPreview" class="card mono" style="margin: 0; padding: 10px; font-size: 11.5px; white-space: pre-wrap; max-height: 150px; overflow-y: auto;"></pre>
+          <div id="ipProgressBanner" class="banner-info hidden">
+            <span id="ipProgressText">正在呼叫 Nano Banana 生成中...</span>
           </div>
 
           <div class="split-ip">
@@ -399,22 +381,22 @@
               <div class="row-between">
                 <strong>角色主基準圖（Reference）</strong>
                 <div class="row-wrap">
-                  <button id="btnGenIpBase" class="btn btn-sm btn-primary" type="button">⚡ AI 生成基準圖</button>
-                  <label class="btn btn-sm btn-soft" style="cursor:pointer;">
-                    上傳基準圖
+                  <label class="btn btn-sm" style="cursor:pointer;">
+                    上傳自拍 / 參考圖
                     <input id="ipRefFileInput" type="file" accept="image/*" class="hidden" />
                   </label>
+                  <button id="btnGenIpBase" class="btn btn-sm btn-primary" type="button">⚡ 一鍵生成卡通基準圖</button>
                 </div>
               </div>
-              <div id="ipRefPreview" class="preview-img-box" style="height: 240px;">
-                尚未上傳主基準圖（可上傳參考圖，或點上方「⚡ AI 生成基準圖」）
+              <div id="ipRefPreview" class="preview-img-box" style="height: 250px;">
+                尚未設定主基準圖：上傳自拍或填寫下方描述，點「⚡ 一鍵生成卡通基準圖」
               </div>
               <div class="stack-sm">
                 <label style="font-weight: 600; font-size: 13px;">角色名稱</label>
                 <input id="ipNameInput" class="input" placeholder="例如：Rong 卡通分身" />
               </div>
               <div class="stack-sm">
-                <label style="font-weight: 600; font-size: 13px;">固定外觀提示詞（自動帶入所有 AI 生圖）</label>
+                <label style="font-weight: 600; font-size: 13px;">固定外觀風格描述（每次生圖自動鎖定）</label>
                 <textarea id="ipStylePromptInput" class="textarea" rows="4"></textarea>
               </div>
             </div>
@@ -422,16 +404,10 @@
             <div class="card stack-md">
               <div class="row-between">
                 <div>
-                  <strong>6 連常用情緒貼紙包（剪映自動插入用）</strong>
-                  <div class="muted" style="font-size: 12px;">在 Google Flow 生完一張 6 格合圖，回來按 <strong>Ctrl+V</strong> 或點右邊「自動切 6 張」瞬間去背填入！</div>
+                  <strong>6 連常用情緒貼紙包（自動透明去背 PNG）</strong>
+                  <div class="muted" style="font-size: 12px;">依據左側基準圖直連生成，保持臉型、髮型與服裝 100% 一致</div>
                 </div>
-                <div class="row-wrap">
-                  <label class="btn btn-sm btn-soft" style="cursor: pointer;">
-                    ✂️ 上傳合圖自動切 6 張
-                    <input id="ipSliceSheetInput" type="file" accept="image/*" class="hidden" />
-                  </label>
-                  <button id="btnGenAllStickers" class="btn btn-sm btn-primary" type="button">⚡ 一鍵複製詞開 Flow / 生成</button>
-                </div>
+                <button id="btnGenAllStickers" class="btn btn-primary" type="button">⚡ 一鍵生成 6 連情緒貼紙</button>
               </div>
               <div id="ipStickersGrid" class="grid-3"></div>
             </div>
@@ -474,7 +450,7 @@
       <div class="stack-sm">
         <label style="font-size: 12.5px; font-weight: 600;">網址 URL（必填）</label>
         <input id="manualUrlInput" class="input" placeholder="https://x.com/... 或 https://github.com/..." />
-        <label style="font-size: 12.5px; font-weight: 600;">自訂標題（選填，留空會嘗試自動抓取）</label>
+        <label style="font-size: 12.5px; font-weight: 600;">自訂標題（選填）</label>
         <input id="manualTitleInput" class="input" placeholder="例如：這個 AI 自動寫週報工具太香了" />
         <label style="font-size: 12.5px; font-weight: 600;">切入筆記（選填）</label>
         <textarea id="manualNoteInput" class="textarea" rows="2" placeholder="為什麼想拍？大學生怎麼用或怎麼變現？"></textarea>
@@ -494,45 +470,36 @@
       </div>
 
       <div class="stack-sm">
-        <label style="font-weight: 700; font-size: 13px;">1. AI 腳本引擎模式</label>
-        <label class="card row-wrap" style="padding: 10px; cursor: pointer;">
-          <input type="radio" name="setAiMode" value="agy" checked />
-          <div>
-            <strong>Antigravity 反重力額度（免 API Key）</strong>
-            <div class="muted" style="font-size: 12px;">透過本機 agy CLI 或在反重力對話中執行工作流</div>
-          </div>
-        </label>
-        <label class="card row-wrap" style="padding: 10px; cursor: pointer;">
-          <input type="radio" name="setAiMode" value="aistudio" />
-          <div>
-            <strong>Google AI Studio API Key（免費額度 / 自備）</strong>
-            <div class="muted" style="font-size: 12px;">至 aistudio.google.com 免費領 Key，支援線上直接生文與生圖</div>
-          </div>
-        </label>
-      </div>
-
-      <div class="stack-sm">
-        <label style="font-weight: 600; font-size: 12.5px;">Google AI Studio API Key（選填）</label>
-        <input id="setGeminiKey" type="password" class="input mono" placeholder="AIzaSy...（用反重力額度可留空）" />
+        <label style="font-weight: 700; font-size: 13px;">Google Gemini API Key（僅存於本機瀏覽器）</label>
+        <div class="row-wrap">
+          <input id="setGeminiKey" type="password" class="input mono" style="flex: 1;" placeholder="AIzaSy..." />
+          <button id="btnTestApiKey" class="btn btn-soft" type="button">🔌 測試連線</button>
+        </div>
+        <div id="apiTestResult" class="muted" style="font-size: 12px;">每月 $10 贈金可直接用於文字寫稿與 Nano Banana 生圖</div>
       </div>
 
       <div class="grid-2">
         <div class="stack-sm">
-          <label style="font-weight: 600; font-size: 12.5px;">預設生圖 / 素材引擎</label>
-          <select id="setImageEngine" class="select">
-            <option value="nanobanana">🍌 Nano Banana</option>
-            <option value="aistudio">🧪 Google AI Studio</option>
-            <option value="flow">🎬 Google Flow (Veo / Ingredients)</option>
+          <label style="font-weight: 600; font-size: 12.5px;">文字模型（腳本與評分）</label>
+          <select id="setGeminiModel" class="select">
+            <option value="gemini-2.5-flash">gemini-2.5-flash（推薦・快又省）</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro（深度策劃）</option>
           </select>
         </div>
         <div class="stack-sm">
-          <label style="font-weight: 600; font-size: 12.5px;">文字模型名稱</label>
-          <input id="setGeminiModel" class="input mono" value="gemini-2.5-flash" />
+          <label style="font-weight: 600; font-size: 12.5px;">預設生圖模型（Nano Banana）</label>
+          <select id="setImageModel" class="select">
+            <option value="gemini-3.1-flash-image">🍌 Nano Banana 2 (快・省贈金)</option>
+            <option value="gemini-nano-banana-3">🍌 Nano Banana 3 (旗艦畫質)</option>
+            <option value="gemini-3-pro-image">🍌 Nano Banana Pro (封面排版強)</option>
+            <option value="gemini-3.1-flash-lite-image">🍌 Nano Banana Lite (極速省錢)</option>
+            <option value="gemini-2.5-flash-image">🍌 Gemini 2.5 Flash Image</option>
+          </select>
         </div>
       </div>
 
       <div class="stack-sm">
-        <label style="font-weight: 600; font-size: 12.5px;">剪映專業版草稿資料夾路徑（JianyingPro Drafts）</label>
+        <label style="font-weight: 600; font-size: 12.5px;">剪映專業版草稿資料夾路徑（用於草稿內素材路徑綁定）</label>
         <input id="setJianyingDir" class="input mono" />
       </div>
 
@@ -548,9 +515,9 @@
 
       <div class="row-between" style="padding-top: 8px; border-top: 1px solid var(--border);">
         <div class="row-wrap">
-          <button id="btnExportBackup" class="btn btn-sm" type="button">⬇ 匯出備份 JSON</button>
+          <button id="btnExportBackup" class="btn btn-sm" type="button">⬇ 匯出備份</button>
           <label class="btn btn-sm" style="cursor:pointer;">
-            ⬆ 匯入備份 / Orca 選題
+            ⬆ 匯入備份
             <input id="importBackupInput" type="file" accept="application/json" class="hidden" />
           </label>
         </div>

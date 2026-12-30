@@ -526,12 +526,43 @@ window.RongWeb = (() => {
     };
   }
 
+  async function removeOuterWhiteFromDataUrl(dataUrl) {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = dataUrl;
+    });
+    const w = img.width;
+    const h = img.height;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    floodRemoveOuterWhite(imgData, 246);
+    ctx.putImageData(imgData, 0, 0);
+    const bbox = findAlphaBBox(imgData) || { x: 0, y: 0, w, h };
+    const side = Math.min(768, Math.round(Math.max(bbox.w, bbox.h) * 1.08)) || 512;
+    const out = document.createElement("canvas");
+    out.width = side;
+    out.height = side;
+    const octx = out.getContext("2d");
+    const scale = (side * 0.92) / Math.max(bbox.w, bbox.h);
+    const dw = bbox.w * scale;
+    const dh = bbox.h * scale;
+    octx.drawImage(canvas, bbox.x, bbox.y, bbox.w, bbox.h, (side - dw) / 2, (side - dh) / 2, dw, dh);
+    return out.toDataURL("image/png");
+  }
+
   return {
     kvGet,
     kvSet,
     saveBlob,
     getBlobRecord,
     sliceStickerSheetBrowser,
+    removeOuterWhiteFromDataUrl,
     supportsDirectoryPicker,
     pickJianyingDirectory,
     getSavedJianyingDirectory,
