@@ -11,8 +11,8 @@
     selectedTopicId: null,
     settings: {
       gemini_api_key: "",
-      gemini_model: "gemini-2.5-flash",
-      image_model: "gemini-3.1-flash-image",
+      gemini_model: "gemini-helium",
+      image_model: "gemini-nano-banana-2.1",
       jianying_draft_dir: "C:\\Users\\你的使用者名\\AppData\\Local\\JianyingPro\\User Data\\Projects\\com.lveditor.draft",
       capcut_draft_dir: "C:\\Users\\你的使用者名\\AppData\\Local\\CapCut\\User Data\\Projects\\com.lveditor.draft",
       persona_prompt:
@@ -138,9 +138,19 @@
   function imageModelShortName(m) {
     if (m === "gemini-nano-banana-3") return "Nano Banana 3";
     if (m === "gemini-3-pro-image") return "Nano Banana Pro";
-    if (m === "gemini-3.1-flash-lite-image") return "Nano Banana Lite";
-    if (m === "gemini-2.5-flash-image") return "Gemini 2.5 Image";
-    return "Nano Banana 2";
+    if (m === "gemini-3.1-flash-lite-image") return "Nano Banana 2 Lite";
+    return "Nano Banana 2.1";
+  }
+
+  function migrateDeprecatedModels() {
+    const validText = new Set(["gemini-helium", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-neon", "gemini-4-carbon"]);
+    const validImg = new Set(["gemini-nano-banana-2.1", "gemini-nano-banana-3", "gemini-3-pro-image", "gemini-3.1-flash-lite-image"]);
+    if (!validText.has(state.settings.gemini_model)) {
+      state.settings.gemini_model = "gemini-helium";
+    }
+    if (!validImg.has(state.settings.image_model)) {
+      state.settings.image_model = "gemini-nano-banana-2.1";
+    }
   }
 
   function requireApiKey() {
@@ -184,6 +194,7 @@
         state.topics = parsed.topics || DEFAULT_DATA.topics;
         state.settings = { ...state.settings, ...(parsed.settings || {}) };
         state.ipProfile = { ...state.ipProfile, ...(parsed.ipProfile || {}) };
+        migrateDeprecatedModels();
         return;
       }
     } catch (_) {}
@@ -195,7 +206,7 @@
   async function callGeminiTextJson(prompt) {
     const key = requireApiKey();
     if (!key) throw new Error("尚未設定 Gemini API Key");
-    const model = (state.settings.gemini_model || "gemini-2.5-flash").trim();
+    const model = (state.settings.gemini_model || "gemini-helium").trim();
     const resp = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
       {
@@ -221,7 +232,7 @@
   async function callGeminiImage({ prompt, referenceDataUrl = "", modelOverride = "" }) {
     const key = requireApiKey();
     if (!key) throw new Error("尚未設定 Gemini API Key");
-    const model = (modelOverride || state.settings.image_model || "gemini-3.1-flash-image").trim();
+    const model = (modelOverride || state.settings.image_model || "gemini-nano-banana-2.1").trim();
 
     const parts = [{ text: prompt }];
     if (referenceDataUrl && referenceDataUrl.startsWith("data:image/")) {
@@ -1129,10 +1140,11 @@
 
   // ==================== Settings ====================
   function syncSettingsUI() {
+    migrateDeprecatedModels();
     const s = state.settings;
     $("setGeminiKey").value = s.gemini_api_key || "";
-    $("setGeminiModel").value = s.gemini_model || "gemini-2.5-flash";
-    $("setImageModel").value = s.image_model || "gemini-3.1-flash-image";
+    $("setGeminiModel").value = s.gemini_model || "gemini-helium";
+    $("setImageModel").value = s.image_model || "gemini-nano-banana-2.1";
     $("setJianyingDir").value = s.jianying_draft_dir || "";
     $("setCapcutDir").value = s.capcut_draft_dir || "";
     $("setPersonaPrompt").value = s.persona_prompt || "";
@@ -1149,11 +1161,11 @@
       $("apiKeyBanner").classList.remove("hidden");
     }
 
-    $("statusTextModel").textContent = `文字：${s.gemini_model || "gemini-2.5-flash"}`;
+    $("statusTextModel").textContent = `文字：${s.gemini_model || "gemini-helium"}`;
     $("statusImgModel").textContent = `生圖：${imageModelShortName(s.image_model)}`;
 
     document.querySelectorAll("#imgModelChips .chip, #ipImgModelChips .chip").forEach((c) => {
-      c.classList.toggle("active", c.dataset.imgmodel === (s.image_model || "gemini-3.1-flash-image"));
+      c.classList.toggle("active", c.dataset.imgmodel === (s.image_model || "gemini-nano-banana-2.1"));
     });
   }
 
@@ -1167,7 +1179,7 @@
     btn.disabled = true;
     btn.textContent = "測試中...";
     try {
-      const model = $("setGeminiModel").value || "gemini-2.5-flash";
+      const model = $("setGeminiModel").value || "gemini-helium";
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
         {
@@ -1192,8 +1204,8 @@
     state.settings = {
       ...state.settings,
       gemini_api_key: $("setGeminiKey").value.trim(),
-      gemini_model: $("setGeminiModel").value || "gemini-2.5-flash",
-      image_model: $("setImageModel").value || "gemini-3.1-flash-image",
+      gemini_model: $("setGeminiModel").value || "gemini-helium",
+      image_model: $("setImageModel").value || "gemini-nano-banana-2.1",
       jianying_draft_dir: $("setJianyingDir").value.trim(),
       capcut_draft_dir: $("setCapcutDir").value.trim(),
       persona_prompt: $("setPersonaPrompt").value.trim(),
