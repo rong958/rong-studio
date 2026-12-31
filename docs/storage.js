@@ -215,6 +215,46 @@ window.RongWeb = (() => {
     return out.toDataURL("image/png");
   }
 
+  async function sliceGridDataUrl(dataUrl, cols = 2, rows = 2, removeWhite = true) {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = dataUrl;
+    });
+    const cw = Math.floor(img.width / cols);
+    const ch = Math.floor(img.height / rows);
+    const results = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cellCanvas = document.createElement("canvas");
+        cellCanvas.width = cw;
+        cellCanvas.height = ch;
+        const cctx = cellCanvas.getContext("2d", { willReadFrequently: true });
+        cctx.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, cw, ch);
+
+        const imgData = cctx.getImageData(0, 0, cw, ch);
+        if (removeWhite) {
+          floodRemoveOuterWhite(imgData, 244);
+          cctx.putImageData(imgData, 0, 0);
+        }
+
+        const bbox = (removeWhite ? findAlphaBBox(imgData) : null) || { x: 0, y: 0, w: cw, h: ch };
+        const side = 512;
+        const out = document.createElement("canvas");
+        out.width = side;
+        out.height = side;
+        const octx = out.getContext("2d");
+        const scale = (side * 0.94) / Math.max(bbox.w, bbox.h);
+        const dw = bbox.w * scale;
+        const dh = bbox.h * scale;
+        octx.drawImage(cellCanvas, bbox.x, bbox.y, bbox.w, bbox.h, (side - dw) / 2, (side - dh) / 2, dw, dh);
+        results.push(out.toDataURL("image/png"));
+      }
+    }
+    return results;
+  }
+
   // ==================== WAV & Audio Helpers (for Gemini TTS & Voice Replication) ====================
   function encodeMonoInt16Wav(int16Samples, sampleRate = 24000) {
     const pcmLen = int16Samples.length * 2;
@@ -966,6 +1006,7 @@ window.RongWeb = (() => {
     getBlobRecord,
     deleteBlob,
     sliceStickerSheetBrowser,
+    sliceGridDataUrl,
     removeOuterWhiteFromDataUrl,
     pcmBase64ToWavBlob,
     audioBlobToWav24kBase64,

@@ -52,23 +52,73 @@
     voiceCloneBlobs: { source: null, consent: null },
     voiceCloneRecorder: null,
     remotionStyles: [],
-    activeRemotionStyleId: "rm_style_neon",
+    activeRemotionStyleId: "rm_style_rag_pastel",
+    customMotionTemplates: [],
+    activeCustomMotionId: null,
+    rmPromptRefImage: "",
     remotionCfg: {
-      template: "steps",
-      ratio: "9:16",
-      durationSec: 5,
-      badge: "RONG STUDIO · 功能拆解",
-      title: "3 步搞定自動化 AI 工作流",
+      template: "flow_cards",
+      motionStyle: "camera_tour",
+      ratio: "16:9",
+      durationSec: 7,
+      badge: "RONG STUDIO · 原理拆解",
+      title: "RAG 的運作流程",
+      footer: "將用戶提問向量化，從資料庫檢索相關內容，重組上下文並生成精準回答。",
+      prompt: "",
       items: [
-        { label: "自動抓情報", value: "30 秒", desc: "即時掃描 GitHub 與 YouTube 熱門項目", score: 40 },
-        { label: "AI 寫腳本與分鏡", value: "1 分鐘", desc: "自動套用個人寫作習慣與風格聖經", score: 75 },
-        { label: "一鍵匯出剪映草稿", value: "全自動", desc: "動畫＋字幕＋配音＋IP貼紙直接打包", score: 100 },
+        {
+          label: "提問向量化",
+          value: "Embedding",
+          desc: "把問題轉成 AI 看懂的數字向量",
+          score: 35,
+          art_prompt: "cute 2D anime tech college student girl in dark hoodie holding phone with question mark bubble and glowing floating translucent cyan vector cube",
+          image: "",
+        },
+        {
+          label: "向量庫檢索",
+          value: "Search",
+          desc: "從知識庫快速找出最相關片段",
+          score: 65,
+          art_prompt: "isometric stacked blue-purple cylindrical vector database servers with small glowing data cubes and a clean magnifying glass searching them",
+          image: "",
+        },
+        {
+          label: "上下文重構",
+          value: "Augment",
+          desc: "把檢索資料與提問整合成提示詞",
+          score: 85,
+          art_prompt: "cute floating mini round white-blue AI robot holding a glowing parchment scroll document in one hand and an AI microchip in the other",
+          image: "",
+        },
+        {
+          label: "精準生成回答",
+          value: "Generate",
+          desc: "大模型依據資料輸出正確答案",
+          score: 100,
+          art_prompt: "cute mini AI robot typing on a compact desktop monitor showing a clean document answer with a glowing yellow lightbulb icon floating above",
+          image: "",
+        },
       ],
     },
     rmRafId: null,
   };
 
   const DEFAULT_REMOTION_STYLES = [
+    {
+      id: "rm_style_rag_pastel",
+      name: "🧊 日系藍紫科普風",
+      bg_start: "#cfe9f7",
+      bg_end: "#e5d8f8",
+      card_bg: "#ffffff",
+      card_border: "#93c5fd",
+      accent: "#4a78c2",
+      highlight: "#7c5cbf",
+      text_primary: "#1e294b",
+      text_muted: "#475569",
+      grid_style: "circuit",
+      corner_radius: 20,
+      ref_image: "",
+    },
     {
       id: "rm_style_neon",
       name: "🌌 深海霓虹科技",
@@ -335,6 +385,8 @@
       remotionCfg: state.remotionCfg,
       remotionStyles: state.remotionStyles,
       activeRemotionStyleId: state.activeRemotionStyleId,
+      customMotionTemplates: state.customMotionTemplates,
+      activeCustomMotionId: state.activeCustomMotionId,
     };
     try {
       if (window.RongWeb) {
@@ -371,7 +423,13 @@
         state.remotionStyles = Array.isArray(parsed.remotionStyles) && parsed.remotionStyles.length
           ? parsed.remotionStyles
           : structuredClone(DEFAULT_REMOTION_STYLES);
+        if (!state.remotionStyles.some((s) => s.id === "rm_style_rag_pastel")) {
+          state.remotionStyles.unshift(structuredClone(DEFAULT_REMOTION_STYLES[0]));
+        }
         state.activeRemotionStyleId = parsed.activeRemotionStyleId || state.remotionStyles[0].id;
+        state.customMotionTemplates = Array.isArray(parsed.customMotionTemplates) ? parsed.customMotionTemplates : [];
+        state.activeCustomMotionId = parsed.activeCustomMotionId || state.customMotionTemplates[0]?.id || null;
+        if (!state.remotionCfg.motionStyle) state.remotionCfg.motionStyle = "camera_tour";
         migrateDeprecatedModels();
         return;
       }
@@ -381,6 +439,8 @@
     state.styles = structuredClone(DEFAULT_STYLES);
     state.remotionStyles = structuredClone(DEFAULT_REMOTION_STYLES);
     state.activeRemotionStyleId = state.remotionStyles[0].id;
+    state.customMotionTemplates = [];
+    state.activeCustomMotionId = null;
     state.activeStyleId = state.styles[0].id;
     state.selectedStyleId = state.activeStyleId;
   }
@@ -1788,8 +1848,59 @@
     );
   }
 
+  function getActiveCustomMotion() {
+    if (!Array.isArray(state.customMotionTemplates) || !state.customMotionTemplates.length) return null;
+    return (
+      state.customMotionTemplates.find((m) => m.id === state.activeCustomMotionId) ||
+      state.customMotionTemplates[0]
+    );
+  }
+
   function getRemotionRenderCfg() {
-    return { ...state.remotionCfg, theme: getActiveRemotionStyle() };
+    const activeCustom = getActiveCustomMotion();
+    return {
+      ...state.remotionCfg,
+      theme: getActiveRemotionStyle(),
+      motionStyle: state.remotionCfg.motionStyle || "camera_tour",
+      footer: state.remotionCfg.footer || "",
+      customCode: state.remotionCfg.template === "custom_ai" ? activeCustom?.code || "" : "",
+      customTsx: state.remotionCfg.template === "custom_ai" ? activeCustom?.tsx || "" : "",
+    };
+  }
+
+  function renderCustomMotionUI() {
+    const box = $("rmCustomMotionBox");
+    if (!box) return;
+    box.classList.toggle("hidden", state.remotionCfg.template !== "custom_ai");
+    const chips = $("rmCustomMotionChips");
+    if (!chips) return;
+    const active = getActiveCustomMotion();
+    if (!state.customMotionTemplates.length) {
+      chips.innerHTML = `<span class="muted" style="font-size:12px;">尚無客製動效。請在上方輸入提示詞後點「🤖 AI 依提示詞自由寫新動效」生成！</span>`;
+      if ($("rmCustomName")) $("rmCustomName").value = "";
+      if ($("rmCustomCode")) $("rmCustomCode").value = "";
+      return;
+    }
+    state.activeCustomMotionId = active.id;
+    chips.innerHTML = state.customMotionTemplates
+      .map(
+        (m) =>
+          `<button type="button" class="chip ${m.id === active.id ? "active" : ""}" data-rmcustom="${escapeHtml(m.id)}">${escapeHtml(m.name)}</button>`
+      )
+      .join("");
+    chips.querySelectorAll("[data-rmcustom]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        state.activeCustomMotionId = btn.dataset.rmcustom;
+        await saveState();
+        renderCustomMotionUI();
+        if ($("rmTsxCode") && window.RongRemotion) {
+          $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+        }
+        playRemotionPreview();
+      })
+    );
+    if ($("rmCustomName")) $("rmCustomName").value = active.name || "";
+    if ($("rmCustomCode")) $("rmCustomCode").value = active.code || "";
   }
 
   function renderRemotionStylesUI() {
@@ -1855,8 +1966,8 @@
         '{"name":"簡短中文風格名(4-10字)","bg_start":"#RRGGBB","bg_end":"#RRGGBB","card_bg":"#RRGGBB","card_border":"#RRGGBB","accent":"#RRGGBB","highlight":"#RRGGBB","text_primary":"#RRGGBB","text_muted":"#RRGGBB","grid_style":"tech_grid","corner_radius":16}\n' +
         '其中 grid_style 只能是 "tech_grid"、"dots"、"clean" 三選一，corner_radius 建議為 8、16 或 24。';
       const parsed = await callGeminiVisionJson(prompt, dataUrl);
-      const gridVal = ["tech_grid", "dots", "clean"].includes(parsed.grid_style) ? parsed.grid_style : "tech_grid";
-      const radiusVal = [8, 16, 24].includes(Number(parsed.corner_radius)) ? Number(parsed.corner_radius) : 16;
+      const gridVal = ["circuit", "tech_grid", "dots", "clean"].includes(parsed.grid_style) ? parsed.grid_style : "circuit";
+      const radiusVal = [8, 16, 20, 24].includes(Number(parsed.corner_radius)) ? Number(parsed.corner_radius) : 20;
       const newStyle = {
         id: "rm_style_" + Date.now(),
         name: String(parsed.name || "✨ AI 識別風格").slice(0, 18),
@@ -1907,10 +2018,23 @@
     document.querySelectorAll("#rmTemplateChips .chip").forEach((c) => {
       c.classList.toggle("active", c.dataset.rmtpl === cfg.template);
     });
-    $("rmRatioSelect").value = cfg.ratio || "9:16";
-    $("rmDurationSelect").value = String(cfg.durationSec || 5);
+    document.querySelectorAll("#rmMotionChips .chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.rmmotion === (cfg.motionStyle || "camera_tour"));
+    });
+    if ($("rmFlowArtBar")) {
+      $("rmFlowArtBar").classList.toggle("hidden", cfg.template !== "flow_cards");
+    }
+    if ($("rmPromptInput") && $("rmPromptInput").value !== (cfg.prompt || "")) {
+      $("rmPromptInput").value = cfg.prompt || "";
+    }
+    if ($("rmPromptRefBadge")) {
+      $("rmPromptRefBadge").classList.toggle("hidden", !state.rmPromptRefImage);
+    }
+    $("rmRatioSelect").value = cfg.ratio || "16:9";
+    $("rmDurationSelect").value = String(cfg.durationSec || 7);
     $("rmBadgeInput").value = cfg.badge || "";
     $("rmTitleInput").value = cfg.title || "";
+    if ($("rmFooterInput")) $("rmFooterInput").value = cfg.footer || "";
 
     const canvas = $("rmCanvas");
     if (canvas) {
@@ -1924,8 +2048,13 @@
     }
 
     renderRemotionStylesUI();
+    renderCustomMotionUI();
     renderRemotionItemsEditor();
-    drawRemotionStaticPreview(0.95);
+    if (window.RongRemotion?.preloadImages) {
+      window.RongRemotion.preloadImages(cfg.items || []).then(() => drawRemotionStaticPreview(0.95));
+    } else {
+      drawRemotionStaticPreview(0.95);
+    }
     if ($("rmTsxCode") && window.RongRemotion) {
       $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
     }
@@ -1940,17 +2069,26 @@
         (it, i) => `
       <div class="card stack-sm" style="padding:10px; background:var(--bg);">
         <div class="row-between">
-          <strong style="font-size:12px;">條目 #${i + 1}</strong>
-          <button type="button" class="btn btn-sm btn-danger" data-rm-del="${i}">刪除</button>
+          <div class="row-wrap" style="gap:8px;">
+            ${it.image ? `<img src="${escapeHtml(it.image)}" class="shot-thumb" style="width:42px; height:42px; background:#fff;" data-rm-zoom="${i}" title="點擊放大預覽插圖" alt="步驟${i + 1}插圖" />` : ""}
+            <strong style="font-size:12px;">步驟 / 條目 #${i + 1}</strong>
+          </div>
+          <div class="row-wrap" style="gap:4px;">
+            <button type="button" class="btn btn-sm btn-soft" data-rm-art="${i}">🎨 生此格圖</button>
+            <label class="btn btn-sm" style="cursor:pointer;">📁 上傳<input type="file" accept="image/*" class="hidden" data-rm-upload="${i}" /></label>
+            ${it.image ? `<button type="button" class="btn btn-sm" data-rm-clrimg="${i}" title="清除插圖">× 圖</button>` : ""}
+            <button type="button" class="btn btn-sm btn-danger" data-rm-del="${i}">刪除</button>
+          </div>
         </div>
         <div class="grid-2" style="gap:8px;">
-          <input class="input" style="padding:5px 8px;" data-rm-idx="${i}" data-rm-field="label" value="${escapeHtml(it.label || "")}" placeholder="名稱 / 指令" />
+          <input class="input" style="padding:5px 8px;" data-rm-idx="${i}" data-rm-field="label" value="${escapeHtml(it.label || "")}" placeholder="卡片標題 / 指令" />
           <input class="input" style="padding:5px 8px;" data-rm-idx="${i}" data-rm-field="value" value="${escapeHtml(it.value || "")}" placeholder="數值 / 亮點標籤" />
         </div>
         <div class="row-wrap" style="gap:8px;">
           <input class="input" style="flex:1; padding:5px 8px;" data-rm-idx="${i}" data-rm-field="desc" value="${escapeHtml(it.desc || "")}" placeholder="一句話說明" />
           <input class="input" type="number" min="10" max="100" style="width:74px; padding:5px 8px;" data-rm-idx="${i}" data-rm-field="score" value="${Number(it.score || 70)}" title="柱狀圖比例 10-100" />
         </div>
+        <input class="input" style="padding:5px 8px; font-size:12px;" data-rm-idx="${i}" data-rm-field="art_prompt" value="${escapeHtml(it.art_prompt || "")}" placeholder="插圖提示詞 (英文更準，例：cute AI robot holding scroll on pure white bg)" />
       </div>`
       )
       .join("");
@@ -1967,6 +2105,39 @@
         }
       })
     );
+    box.querySelectorAll("[data-rm-zoom]").forEach((img) =>
+      img.addEventListener("click", () => {
+        const idx = Number(img.dataset.rmZoom);
+        const it = state.remotionCfg.items[idx];
+        if (it?.image) openLightbox(it.image, `步驟 #${idx + 1} 卡片插圖`, `flow_card_${idx + 1}.png`);
+      })
+    );
+    box.querySelectorAll("[data-rm-art]").forEach((btn) =>
+      btn.addEventListener("click", () => generateSingleFlowCardArt(Number(btn.dataset.rmArt), btn))
+    );
+    box.querySelectorAll("[data-rm-upload]").forEach((inp) =>
+      inp.addEventListener("change", async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const idx = Number(inp.dataset.rmUpload);
+        const uploaded = await storeLocalBrowserFile(file, "images");
+        state.remotionCfg.items[idx].image = uploaded.file_url;
+        await window.RongRemotion?.preloadImages(state.remotionCfg.items);
+        await saveState();
+        renderRemotionItemsEditor();
+        drawRemotionStaticPreview(0.95);
+        toast(`✓ 已替換步驟 #${idx + 1} 插圖！`);
+      })
+    );
+    box.querySelectorAll("[data-rm-clrimg]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const idx = Number(btn.dataset.rmClrimg);
+        state.remotionCfg.items[idx].image = "";
+        await saveState();
+        renderRemotionItemsEditor();
+        drawRemotionStaticPreview(0.95);
+      })
+    );
     box.querySelectorAll("[data-rm-del]").forEach((btn) =>
       btn.addEventListener("click", () => {
         state.remotionCfg.items.splice(Number(btn.dataset.rmDel), 1);
@@ -1978,6 +2149,269 @@
         }
       })
     );
+  }
+
+  async function planRemotionFromPrompt() {
+    const promptInput = ($("rmPromptInput")?.value || "").trim();
+    const cur = getCurrentTopic();
+    const sourceText = promptInput || (cur ? `請把這個選題做成高質感圖解動效：${cur.title}\n${cur.script || ""}` : "");
+    if (!sourceText) return toast("請先在提示詞框輸入想做的內容或動效需求！");
+
+    const btn = $("btnRmPromptPlan");
+    const status = $("rmPromptStatus");
+    btn.disabled = true;
+    btn.textContent = "策劃中...";
+    if (status) status.textContent = "✨ Gemini 正在規劃分鏡結構、動效模式、配色與每格插圖提示詞...";
+    try {
+      const instruction =
+        "你是頂級 Remotion 科普動畫導演（擅長做出日系圖解流程卡、鏡頭推拉巡航、數據對比與動態功能解說）。\n" +
+        `請依據使用者需求設計一套完整的動態圖解方案：\n${sourceText}\n\n` +
+        "嚴格回傳 JSON 物件：\n" +
+        '{\n' +
+        '  "template": "flow_cards|steps|bars|terminal|compare",\n' +
+        '  "motionStyle": "camera_tour|flow_cascade|spotlight|flip_reveal",\n' +
+        '  "ratio": "16:9|9:16",\n' +
+        '  "badge": "4-12字標籤",\n' +
+        '  "title": "8-16字吸睛主標題",\n' +
+        '  "footer": "底部一句話總結(18-40字)",\n' +
+        '  "theme": {"name":"風格名","bg_start":"#RRGGBB","bg_end":"#RRGGBB","card_bg":"#RRGGBB","card_border":"#RRGGBB","accent":"#RRGGBB","highlight":"#RRGGBB","text_primary":"#RRGGBB","text_muted":"#RRGGBB","grid_style":"circuit|tech_grid|dots|clean","corner_radius":20},\n' +
+        '  "items": [{"label":"步驟標題(3-9字)","value":"亮點","desc":"16字內說明","score":40,"art_prompt":"concise English 2D cute anime-tech illustration prompt for this card on pure white background, no text"}]\n' +
+        '}\n' +
+        "注意：若使用者要求流程圖/原理圖解/RAG類似風格，template 優先選 flow_cards、ratio 選 16:9、items 給 4 個步驟；若要強調高對比可讀性，淺底配深字、深底配淺字。";
+
+      let parsed;
+      if (state.rmPromptRefImage) {
+        parsed = await callGeminiVisionJson(instruction, state.rmPromptRefImage);
+      } else {
+        ({ parsed } = await callGeminiTextJson(instruction));
+      }
+
+      if (["flow_cards", "steps", "bars", "terminal", "compare"].includes(parsed.template)) {
+        state.remotionCfg.template = parsed.template;
+      }
+      if (["camera_tour", "flow_cascade", "spotlight", "flip_reveal"].includes(parsed.motionStyle)) {
+        state.remotionCfg.motionStyle = parsed.motionStyle;
+      }
+      if (["16:9", "9:16"].includes(parsed.ratio)) state.remotionCfg.ratio = parsed.ratio;
+      if (parsed.badge !== undefined) state.remotionCfg.badge = parsed.badge;
+      if (parsed.title) state.remotionCfg.title = parsed.title;
+      if (parsed.footer !== undefined) state.remotionCfg.footer = parsed.footer;
+      state.remotionCfg.prompt = promptInput;
+
+      if (Array.isArray(parsed.items) && parsed.items.length) {
+        state.remotionCfg.items = parsed.items.slice(0, 4).map((it, i) => ({
+          label: it.label || `步驟 ${i + 1}`,
+          value: it.value || "",
+          desc: it.desc || "",
+          score: Number(it.score || (i + 1) * 25),
+          art_prompt: it.art_prompt || "",
+          image: "",
+        }));
+      }
+
+      if (parsed.theme?.bg_start) {
+        const t = parsed.theme;
+        const gridVal = ["circuit", "tech_grid", "dots", "clean"].includes(t.grid_style) ? t.grid_style : "circuit";
+        const newStyle = {
+          id: "rm_style_" + Date.now(),
+          name: String(t.name || "✨ 提示詞配色").slice(0, 16),
+          bg_start: sanitizeHex(t.bg_start, "#cfe9f7"),
+          bg_end: sanitizeHex(t.bg_end, "#e5d8f8"),
+          card_bg: sanitizeHex(t.card_bg, "#ffffff"),
+          card_border: sanitizeHex(t.card_border, "#93c5fd"),
+          accent: sanitizeHex(t.accent, "#4a78c2"),
+          highlight: sanitizeHex(t.highlight, "#7c5cbf"),
+          text_primary: sanitizeHex(t.text_primary, "#1e294b"),
+          text_muted: sanitizeHex(t.text_muted, "#475569"),
+          grid_style: gridVal,
+          corner_radius: [8, 16, 20, 24].includes(Number(t.corner_radius)) ? Number(t.corner_radius) : 20,
+          ref_image: state.rmPromptRefImage || "",
+        };
+        state.remotionStyles.unshift(newStyle);
+        state.activeRemotionStyleId = newStyle.id;
+      }
+
+      await saveState();
+      renderRemotionPage();
+      playRemotionPreview();
+      if (status) status.textContent = "✓ 策劃完成！現在可直接播放預覽，或點下方「🎨 一鍵生成全套同畫風卡片插圖」繪製精美插畫！";
+      toast("✨ 已依提示詞更新動效與圖解結構！");
+    } catch (e) {
+      if (status) status.textContent = `❌ 策劃失敗：${e.message}`;
+      toast("提示詞策劃失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ 依提示詞策劃圖解與動效";
+    }
+  }
+
+  async function generateFlowCardIllustrations() {
+    const items = state.remotionCfg.items || [];
+    if (!items.length) return toast("請先新增至少 1 個步驟條目！");
+    if (!requireApiKey()) return;
+
+    const useIp = $("chkRmUseIp")?.checked && Boolean(state.ipProfile.reference_image);
+    const activeStyle = getActiveStyle();
+    const userPrompt = ($("rmPromptInput")?.value || "").trim();
+    const slotPrompts = [0, 1, 2, 3].map((i) => {
+      const it = items[i];
+      if (!it) return "minimal soft glowing spark icon on pure white background";
+      return it.art_prompt || `${it.label}: ${it.desc || "tech explainer illustration"}`;
+    });
+
+    const refs = [];
+    if (useIp) refs.push(state.ipProfile.reference_image);
+    if (state.rmPromptRefImage) refs.push(state.rmPromptRefImage);
+
+    const artPrompt =
+      `Create a single clean 2x2 grid sprite sheet containing exactly 4 separate, isolated cute 2D anime-tech explainer illustrations arranged evenly in 2 rows and 2 columns on a solid pure #FFFFFF white background.\n` +
+      `IMPORTANT RULES: NO borders, NO panel boxes, NO dividing lines, NO text, NO numbers, NO watermarks. Keep wide pure white margin around each of the 4 illustrations so they can be cleanly sliced.\n` +
+      `Art style consistency: ${userPrompt ? `Match requested visual vibe (${userPrompt}). ` : ""}${activeStyle?.bible || "Clean pastel Japanese 2D cel-shaded tech illustration with crisp dark slate outlines, soft cyan/blue/lavender highlights, friendly modern look."}\n` +
+      (useIp ? `Main character consistency: Use the character from the reference image (${state.ipProfile.style_prompt}) in relevant panels while keeping face, hair, and hoodie identical.\n` : "") +
+      `Top-Left panel: ${slotPrompts[0]}\n` +
+      `Top-Right panel: ${slotPrompts[1]}\n` +
+      `Bottom-Left panel: ${slotPrompts[2]}\n` +
+      `Bottom-Right panel: ${slotPrompts[3]}`;
+
+    const btn = $("btnRmGenFlowArt");
+    const status = $("rmFlowArtStatus");
+    btn.disabled = true;
+    btn.textContent = "生成 2×2 插圖並切分去背中...";
+    if (status) status.textContent = "🎨 正在呼叫 Nano Banana 生成 4 格同畫風合圖...";
+    try {
+      const { dataUrl } = await callGeminiImage({ prompt: artPrompt, referenceDataUrls: refs });
+      if (status) status.textContent = "✂️ 正在自動切分 4 格並去除純白背景...";
+      const slices = await window.RongWeb.sliceGridDataUrl(dataUrl, 2, 2, true);
+      for (let i = 0; i < Math.min(4, items.length); i++) {
+        items[i].image = slices[i];
+      }
+      await window.RongRemotion.preloadImages(items);
+      await saveState();
+      renderRemotionItemsEditor();
+      playRemotionPreview();
+      if (status) status.textContent = "✓ 4 格同畫風插圖已自動切分去背並套進卡片！點「▶ 播放預覽」看動效";
+      toast("🎉 卡片插圖已生成並套用！");
+    } catch (e) {
+      if (status) status.textContent = `❌ 插圖生成失敗：${e.message}`;
+      toast("插圖生成失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🎨 一鍵生成全套同畫風卡片插圖（2×2 切分去背）";
+    }
+  }
+
+  async function generateSingleFlowCardArt(idx, btnEl) {
+    const it = state.remotionCfg.items?.[idx];
+    if (!it) return;
+    if (!requireApiKey()) return;
+    const useIp = $("chkRmUseIp")?.checked && Boolean(state.ipProfile.reference_image);
+    const activeStyle = getActiveStyle();
+    const refs = [];
+    if (useIp) refs.push(state.ipProfile.reference_image);
+    if (state.rmPromptRefImage) refs.push(state.rmPromptRefImage);
+
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "生圖中...";
+    }
+    try {
+      const prompt =
+        `Create one single centered cute 2D anime-tech explainer illustration isolated on a solid pure #FFFFFF white background. NO text, NO frame, NO borders, NO watermark.\n` +
+        `Style: ${activeStyle?.bible || "Clean pastel Japanese 2D cel-shaded tech illustration with crisp dark slate outlines and soft blue-purple glow."}\n` +
+        (useIp ? `Character consistency: Keep the character from the reference image consistent (${state.ipProfile.style_prompt}).\n` : "") +
+        `Subject: ${it.art_prompt || `${it.label}: ${it.desc || ""}`}`;
+      const { dataUrl } = await callGeminiImage({ prompt, referenceDataUrls: refs });
+      const cleanUrl = await window.RongWeb.removeOuterWhiteFromDataUrl(dataUrl);
+      it.image = cleanUrl;
+      await window.RongRemotion.preloadImages(state.remotionCfg.items);
+      await saveState();
+      renderRemotionItemsEditor();
+      drawRemotionStaticPreview(0.95);
+      toast(`✓ 步驟 #${idx + 1} 插圖已生成並去背套用！`);
+    } catch (e) {
+      toast("單格插圖生成失敗：" + e.message);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = "🎨 生此格圖";
+      }
+    }
+  }
+
+  async function generateCustomMotionFromPrompt() {
+    const promptInput = ($("rmPromptInput")?.value || "").trim();
+    const cur = getCurrentTopic();
+    const goal = promptInput || (cur ? `為「${cur.title}」設計一個酷炫吸睛的科技感功能解說動效` : "設計節點連線發光與數字滾動的科技動效");
+    if (!requireApiKey()) return;
+
+    const btn = $("btnRmGenCustomMotion");
+    const status = $("rmPromptStatus");
+    btn.disabled = true;
+    btn.textContent = "AI 編寫動效中...";
+    if (status) status.textContent = "🤖 Gemini 正在編寫專屬 Canvas 2D 動效渲染引擎並執行語法測試...";
+
+    const systemSpec =
+      "你是頂級 Motion Graphics 與 Remotion 動畫工程師。請根據使用者的提示詞，寫出一段「可在 HTML5 Canvas 2D 直接執行」的高質感 60fps 動效函數本體（renderBody）。\n" +
+      "函數簽名為 (ctx, W, H, progress, data, theme, helpers)，注意：只需要回傳函數本體，不要寫 function 包裝。\n" +
+      "可用變數：\n" +
+      "- ctx: CanvasRenderingContext2D（背景漸層已畫好，你可直接畫前景元素與動態）\n" +
+      "- W, H: 畫布寬高（請用比例計算座標以同時支援 16:9 與 9:16）\n" +
+      "- progress: 0..1 的時間進度（一定要設計真正豐富的動態演出：推拉縮放、彈簧位移、路徑描邊、粒子軌跡、數字滾動、翻牌或聚光燈！）\n" +
+      "- data: { badge, title, footer, items: [{label, value, desc, score, image}] }\n" +
+      "- theme: { bg_start, bg_end, card_bg, card_border, accent, highlight, text_primary, text_muted, corner_radius }\n" +
+      "- helpers: { easeOutCubic, easeOutBack, easeInOutCubic, roundRect, wrapLines, hexToRgba, drawFlowArrow, drawImageFit, drawSparkle, getImage }\n" +
+      "安全禁忌：絕對禁止使用 window, document, fetch, XMLHttpRequest, localStorage, eval, Function, setTimeout, setInterval, requestAnimationFrame, navigator。\n" +
+      "嚴格回傳 JSON：{\"name\":\"6-12字動效名稱\",\"description\":\"一句動效亮點\",\"renderBody\":\"JS函數本體\",\"tsxCode\":\"對應的 Remotion React TSX 示意程式碼\"}";
+
+    const callModel = async (msg) => {
+      if (state.rmPromptRefImage) {
+        return await callGeminiVisionJson(msg, state.rmPromptRefImage);
+      }
+      const { parsed } = await callGeminiTextJson(msg);
+      return parsed;
+    };
+
+    try {
+      let parsed = await callModel(`${systemSpec}\n\n使用者提示詞：${goal}\n目前標題：${state.remotionCfg.title}\n條目數量：${(state.remotionCfg.items || []).length}`);
+      let body = String(parsed.renderBody || "").trim();
+      let check = window.RongRemotion.validateCustomRenderer(body, getRemotionRenderCfg());
+
+      // 1-shot auto-repair if syntax/runtime error occurs
+      if (!check.ok) {
+        if (status) status.textContent = `🔧 偵測到語法錯誤（${check.error}），自動請 AI 修復一次...`;
+        const repaired = await callModel(
+          `${systemSpec}\n\n以下 renderBody 執行發生錯誤：${check.error}\n請修復並回傳完整 JSON。\n原程式碼：\n${body}`
+        );
+        body = String(repaired.renderBody || "").trim();
+        parsed = { ...parsed, ...repaired };
+        check = window.RongRemotion.validateCustomRenderer(body, getRemotionRenderCfg());
+      }
+
+      if (!check.ok) throw new Error(`動效程式碼驗證失敗：${check.error}`);
+
+      const tpl = {
+        id: "rm_custom_" + Date.now(),
+        name: String(parsed.name || "🤖 AI 客製動效").slice(0, 18),
+        description: parsed.description || goal.slice(0, 40),
+        code: body,
+        tsx: parsed.tsxCode || "",
+      };
+      state.customMotionTemplates.unshift(tpl);
+      state.activeCustomMotionId = tpl.id;
+      state.remotionCfg.template = "custom_ai";
+      state.remotionCfg.prompt = promptInput;
+      await saveState();
+      renderRemotionPage();
+      playRemotionPreview();
+      if (status) status.textContent = `✅ 已生成並通過實測驗證！客製動效「${tpl.name}」已存進模板庫並開始播放預覽`;
+      toast(`🎉 新動效「${tpl.name}」已生成！`);
+    } catch (e) {
+      if (status) status.textContent = `❌ AI 動效生成失敗：${e.message}`;
+      toast("AI 客製動效失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🤖 AI 依提示詞自由寫新動效";
+    }
   }
 
   function drawRemotionStaticPreview(progress = 0.95) {
@@ -2940,9 +3374,84 @@
       state.remotionCfg.title = e.target.value;
       saveState();
       drawRemotionStaticPreview(0.95);
+      if ($("rmTsxCode") && window.RongRemotion) {
+        $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+      }
+    });
+    $("rmFooterInput").addEventListener("input", (e) => {
+      state.remotionCfg.footer = e.target.value;
+      saveState();
+      drawRemotionStaticPreview(0.95);
+      if ($("rmTsxCode") && window.RongRemotion) {
+        $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+      }
+    });
+    $("rmPromptInput").addEventListener("input", (e) => {
+      state.remotionCfg.prompt = e.target.value;
+      saveState();
+    });
+    $("rmPromptRefInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const uploaded = await storeLocalBrowserFile(file, "images");
+      state.rmPromptRefImage = uploaded.file_url;
+      $("rmPromptRefBadge").classList.remove("hidden");
+      toast("✓ 已附加參考圖，策劃動效／寫新動效／生插圖都會參考這張圖！");
+      e.target.value = "";
+    });
+    $("btnClearRmPromptRef").addEventListener("click", () => {
+      state.rmPromptRefImage = "";
+      $("rmPromptRefBadge").classList.add("hidden");
+    });
+    $("btnRmPromptPlan").addEventListener("click", planRemotionFromPrompt);
+    $("btnRmGenCustomMotion").addEventListener("click", generateCustomMotionFromPrompt);
+    $("btnRmGenFlowArt").addEventListener("click", generateFlowCardIllustrations);
+    $("rmMotionChips").querySelectorAll(".chip").forEach((c) =>
+      c.addEventListener("click", () => {
+        state.remotionCfg.motionStyle = c.dataset.rmmotion;
+        saveState();
+        renderRemotionPage();
+        playRemotionPreview();
+      })
+    );
+    $("btnRmSaveCustom").addEventListener("click", async () => {
+      const active = getActiveCustomMotion();
+      if (!active) return toast("目前沒有可儲存的客製動效");
+      active.name = ($("rmCustomName").value || active.name).trim();
+      active.code = $("rmCustomCode").value || active.code;
+      await saveState();
+      renderCustomMotionUI();
+      toast("✓ 已儲存客製動效模板！");
+    });
+    $("btnRmDelCustom").addEventListener("click", async () => {
+      const active = getActiveCustomMotion();
+      if (!active) return;
+      state.customMotionTemplates = state.customMotionTemplates.filter((m) => m.id !== active.id);
+      state.activeCustomMotionId = state.customMotionTemplates[0]?.id || null;
+      await saveState();
+      renderCustomMotionUI();
+      drawRemotionStaticPreview(0.95);
+      toast("已刪除該客製動效模板");
+    });
+    $("btnRmApplyCustomCode").addEventListener("click", async () => {
+      const active = getActiveCustomMotion();
+      const code = $("rmCustomCode").value;
+      const check = window.RongRemotion.validateCustomRenderer(code, getRemotionRenderCfg());
+      if (!check.ok) return toast(`程式碼有誤：${check.error}`);
+      if (active) {
+        active.code = code;
+      } else {
+        const created = { id: "rm_custom_" + Date.now(), name: $("rmCustomName").value || "手動客製動效", description: "", code, tsx: "" };
+        state.customMotionTemplates.unshift(created);
+        state.activeCustomMotionId = created.id;
+      }
+      await saveState();
+      renderCustomMotionUI();
+      playRemotionPreview();
+      toast("✓ 客製動效程式碼驗證通過並已套用預覽！");
     });
     $("btnRmAddItem").addEventListener("click", () => {
-      state.remotionCfg.items.push({ label: "新步驟", value: "重點", desc: "輸入一句說明", score: 80 });
+      state.remotionCfg.items.push({ label: "新步驟", value: "重點", desc: "輸入一句說明", score: 80, art_prompt: "", image: "" });
       saveState();
       renderRemotionItemsEditor();
       drawRemotionStaticPreview(0.95);
@@ -3268,6 +3777,8 @@
         remotionCfg: state.remotionCfg,
         remotionStyles: state.remotionStyles,
         activeRemotionStyleId: state.activeRemotionStyleId,
+        customMotionTemplates: state.customMotionTemplates,
+        activeCustomMotionId: state.activeCustomMotionId,
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -3293,6 +3804,8 @@
           state.remotionStyles = parsed.remotionStyles;
         }
         if (parsed.activeRemotionStyleId) state.activeRemotionStyleId = parsed.activeRemotionStyleId;
+        if (Array.isArray(parsed.customMotionTemplates)) state.customMotionTemplates = parsed.customMotionTemplates;
+        if (parsed.activeCustomMotionId !== undefined) state.activeCustomMotionId = parsed.activeCustomMotionId;
         if (state.topics.length) state.selectedTopicId = state.topics[0].id;
         await saveState();
         syncSettingsUI();

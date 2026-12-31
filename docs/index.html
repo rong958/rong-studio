@@ -681,98 +681,169 @@
           </div>
 
           <div class="split-studio">
-            <!-- Left: Template & Content Editor -->
+            <!-- Left: Prompt Director, Motion Style, Templates & Content Editor -->
             <div class="card stack-md">
+              <!-- AI Prompt Director -->
+              <div class="card stack-sm" style="background: var(--accent-soft); border-color: rgba(37, 99, 235, 0.28); padding: 12px;">
+                <strong style="font-size: 13px;">✨ AI 提示詞導演（填提示詞直接做不同動效與圖解）</strong>
+                <textarea id="rmPromptInput" class="textarea" rows="2" placeholder="輸入提示詞，例如：製作 RAG 運作原理 4 步驟圖解，日系淺藍紫插畫風，用鏡頭逐格推進展示，主角用我的卡通 IP；或：做成極簡數字老虎機翻牌＋光暈節點連線動效..."></textarea>
+                <div class="row-between" style="gap: 8px;">
+                  <div class="row-wrap" style="gap: 6px;">
+                    <label class="btn btn-sm" style="cursor:pointer;">
+                      🖼️ 附參考圖(選填)
+                      <input id="rmPromptRefInput" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <span id="rmPromptRefBadge" class="pill hidden">已附參考圖 <button id="btnClearRmPromptRef" type="button" style="border:none;background:none;cursor:pointer;margin-left:4px;padding:0;font-weight:700;">×</button></span>
+                  </div>
+                  <label class="row-wrap" style="font-size:12px; cursor:pointer;">
+                    <input id="chkRmUseIp" type="checkbox" checked />
+                    <span>插圖鎖定個人 IP</span>
+                  </label>
+                </div>
+                <div class="row-wrap" style="gap: 8px;">
+                  <button id="btnRmPromptPlan" class="btn btn-primary" style="flex:1;" type="button">✨ 依提示詞策劃圖解與動效</button>
+                  <button id="btnRmGenCustomMotion" class="btn btn-soft" style="flex:1;" type="button">🤖 AI 依提示詞自由寫新動效</button>
+                </div>
+                <div id="rmPromptStatus" class="muted" style="font-size: 12px;"></div>
+              </div>
+
               <div class="stack-sm">
-                <strong style="font-size: 13px;">選擇動態動畫模板</strong>
+                <strong style="font-size: 13px;">1. 選擇版型模板</strong>
                 <div class="chips" id="rmTemplateChips">
-                  <button class="chip active" data-rmtpl="steps">🧩 3步驟功能卡</button>
+                  <button class="chip active" data-rmtpl="flow_cards">🖼️ 漫畫圖解流程卡 (RAG同款)</button>
+                  <button class="chip" data-rmtpl="steps">🧩 3步驟功能卡</button>
                   <button class="chip" data-rmtpl="bars">📊 數據對比柱狀圖</button>
                   <button class="chip" data-rmtpl="terminal">💻 終端機打字機</button>
                   <button class="chip" data-rmtpl="compare">⚡ 痛點vs方案</button>
+                  <button class="chip" data-rmtpl="custom_ai">🤖 AI 客製動效</button>
                 </div>
               </div>
 
-              <div class="card stack-sm" style="background: var(--bg); padding: 10px;">
-                <div class="row-between">
-                  <strong style="font-size: 12.5px;">🎨 動畫視覺風格（可 AI 看圖識別同款）</strong>
-                  <div class="row-wrap" style="gap: 6px;">
-                    <label class="btn btn-sm btn-soft" style="cursor:pointer;">
-                      ✨ 上傳截圖 AI 識別風格
-                      <input id="rmStyleExtractInput" type="file" accept="image/*" class="hidden" />
-                    </label>
-                    <button id="btnRmNewStyle" class="btn btn-sm" type="button">+ 新增風格</button>
-                  </div>
-                </div>
-                <div id="rmStyleChips" class="chips"></div>
-                <div id="rmStyleStatus" class="muted" style="font-size: 12px;"></div>
-                <div class="row-wrap" style="gap: 8px;">
-                  <input id="rmStyleName" class="input" style="flex:1; min-width:130px; padding:5px 8px;" placeholder="風格名稱" />
-                  <select id="rmStyleGrid" class="select" style="width:118px; padding:5px 8px;">
-                    <option value="tech_grid">科技網格</option>
-                    <option value="dots">點陣質感</option>
-                    <option value="clean">純淨漸層</option>
-                  </select>
-                  <select id="rmStyleRadius" class="select" style="width:108px; padding:5px 8px;">
-                    <option value="8">小圓角 8px</option>
-                    <option value="16">標準 16px</option>
-                    <option value="24">大圓角 24px</option>
-                  </select>
-                </div>
-                <div class="row-wrap" style="gap: 10px; font-size: 11.5px;">
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">背景1</span><input id="rmColBgStart" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">背景2</span><input id="rmColBgEnd" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">卡片</span><input id="rmColCardBg" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">邊框</span><input id="rmColCardBorder" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">主強調</span><input id="rmColAccent" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">數據亮色</span><input id="rmColHighlight" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">主文字</span><input id="rmColText" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                  <label class="row-wrap" style="gap:4px;"><span class="muted">副文字</span><input id="rmColMuted" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
-                </div>
-                <div class="row-between" style="gap: 8px;">
-                  <div class="row-wrap" style="gap: 8px;">
-                    <img id="rmStyleRefThumb" class="hidden" style="height:32px; border-radius:4px; border:1px solid var(--border); cursor:pointer;" alt="參考截圖" title="點擊放大檢視參考截圖" />
-                    <span id="rmStyleRefLabel" class="muted hidden" style="font-size:11px;">已參考截圖</span>
-                  </div>
-                  <div class="row-wrap" style="gap: 6px;">
-                    <button id="btnRmSaveStyle" class="btn btn-sm btn-soft" type="button">💾 儲存風格</button>
-                    <button id="btnRmDelStyle" class="btn btn-sm btn-danger" type="button">🗑️ 刪除風格</button>
-                  </div>
+              <div class="stack-sm">
+                <strong style="font-size: 13px;">2. 🎞️ 真實動效演出風格（改變運鏡與動態邏輯）</strong>
+                <div class="chips" id="rmMotionChips">
+                  <button class="chip active" data-rmmotion="camera_tour">🎥 鏡頭推拉巡航</button>
+                  <button class="chip" data-rmmotion="flow_cascade">⚡ 流光箭頭彈出</button>
+                  <button class="chip" data-rmmotion="spotlight">🔦 聚光燈聚焦</button>
+                  <button class="chip" data-rmmotion="flip_reveal">🃏 3D 翻牌揭示</button>
                 </div>
               </div>
+
+              <div id="rmFlowArtBar" class="card stack-sm" style="background: var(--bg); padding: 10px;">
+                <div class="row-between" style="gap: 8px;">
+                  <button id="btnRmGenFlowArt" class="btn btn-primary btn-sm" type="button">🎨 一鍵生成全套同畫風卡片插圖（2×2 切分去背）</button>
+                  <span id="rmFlowArtStatus" class="muted" style="font-size: 12px;">可先看向量預覽，或點此生 Nano Banana 插圖</span>
+                </div>
+              </div>
+
+              <div id="rmCustomMotionBox" class="card stack-sm hidden" style="background: var(--bg); padding: 10px;">
+                <div class="row-between">
+                  <strong style="font-size: 12.5px;">🤖 我的 AI 客製動效模板庫</strong>
+                  <div class="row-wrap" style="gap: 6px;">
+                    <button id="btnRmSaveCustom" class="btn btn-sm btn-soft" type="button">💾 儲存模板</button>
+                    <button id="btnRmDelCustom" class="btn btn-sm btn-danger" type="button">🗑️ 刪除</button>
+                  </div>
+                </div>
+                <div id="rmCustomMotionChips" class="chips"></div>
+                <input id="rmCustomName" class="input" style="padding:5px 8px;" placeholder="客製動效名稱" />
+                <details>
+                  <summary class="muted" style="cursor:pointer; font-size:12px;">檢視／微調 AI 動效渲染程式碼 (Canvas 2D)</summary>
+                  <textarea id="rmCustomCode" class="textarea mono" rows="6" style="font-size:11.5px; margin-top:6px;" placeholder="ctx, W, H, progress, data, theme, helpers"></textarea>
+                  <button id="btnRmApplyCustomCode" class="btn btn-sm btn-soft" style="margin-top:6px;" type="button">▶ 套用並預覽</button>
+                </details>
+              </div>
+
+              <details class="card" style="background: var(--bg); padding: 10px;">
+                <summary style="cursor:pointer; font-weight:700; font-size:12.5px;">🎨 進階：配色與背景質感微調（支援 AI 看圖抓配色）</summary>
+                <div class="stack-sm" style="margin-top:10px;">
+                  <div class="row-between">
+                    <span class="muted" style="font-size: 12px;">切換預設主題或上傳截圖萃取色彩</span>
+                    <div class="row-wrap" style="gap: 6px;">
+                      <label class="btn btn-sm btn-soft" style="cursor:pointer;">
+                        ✨ 上傳截圖 AI 識別配色
+                        <input id="rmStyleExtractInput" type="file" accept="image/*" class="hidden" />
+                      </label>
+                      <button id="btnRmNewStyle" class="btn btn-sm" type="button">+ 新增風格</button>
+                    </div>
+                  </div>
+                  <div id="rmStyleChips" class="chips"></div>
+                  <div id="rmStyleStatus" class="muted" style="font-size: 12px;"></div>
+                  <div class="row-wrap" style="gap: 8px;">
+                    <input id="rmStyleName" class="input" style="flex:1; min-width:130px; padding:5px 8px;" placeholder="風格名稱" />
+                    <select id="rmStyleGrid" class="select" style="width:128px; padding:5px 8px;">
+                      <option value="circuit">科技電路光點</option>
+                      <option value="tech_grid">科技網格</option>
+                      <option value="dots">點陣質感</option>
+                      <option value="clean">純淨漸層</option>
+                    </select>
+                    <select id="rmStyleRadius" class="select" style="width:108px; padding:5px 8px;">
+                      <option value="8">小圓角 8px</option>
+                      <option value="16">標準 16px</option>
+                      <option value="20">柔圓角 20px</option>
+                      <option value="24">大圓角 24px</option>
+                    </select>
+                  </div>
+                  <div class="row-wrap" style="gap: 10px; font-size: 11.5px;">
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">背景1</span><input id="rmColBgStart" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">背景2</span><input id="rmColBgEnd" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">卡片</span><input id="rmColCardBg" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">邊框</span><input id="rmColCardBorder" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">主強調</span><input id="rmColAccent" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">數據亮色</span><input id="rmColHighlight" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">主文字</span><input id="rmColText" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                    <label class="row-wrap" style="gap:4px;"><span class="muted">副文字</span><input id="rmColMuted" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  </div>
+                  <div class="row-between" style="gap: 8px;">
+                    <div class="row-wrap" style="gap: 8px;">
+                      <img id="rmStyleRefThumb" class="hidden" style="height:32px; border-radius:4px; border:1px solid var(--border); cursor:pointer;" alt="參考截圖" title="點擊放大檢視參考截圖" />
+                      <span id="rmStyleRefLabel" class="muted hidden" style="font-size:11px;">已參考截圖</span>
+                    </div>
+                    <div class="row-wrap" style="gap: 6px;">
+                      <button id="btnRmSaveStyle" class="btn btn-sm btn-soft" type="button">💾 儲存風格</button>
+                      <button id="btnRmDelStyle" class="btn btn-sm btn-danger" type="button">🗑️ 刪除風格</button>
+                    </div>
+                  </div>
+                </div>
+              </details>
 
               <div class="grid-2">
                 <div class="stack-sm">
                   <label style="font-weight: 600; font-size: 12.5px;">畫幅比例</label>
                   <select id="rmRatioSelect" class="select">
+                    <option value="16:9">16:9 橫屏（YouTube / B站 / RAG 橫排）</option>
                     <option value="9:16">9:16 豎屏（抖音 / TikTok / Shorts）</option>
-                    <option value="16:9">16:9 橫屏（YouTube / B站）</option>
                   </select>
                 </div>
                 <div class="stack-sm">
                   <label style="font-weight: 600; font-size: 12.5px;">動畫時長</label>
                   <select id="rmDurationSelect" class="select">
                     <option value="4">4 秒（快節奏）</option>
-                    <option value="5" selected>5 秒（推薦標準）</option>
-                    <option value="7">7 秒（詳細講解）</option>
+                    <option value="5">5 秒（標準）</option>
+                    <option value="7" selected>7 秒（推薦推拉運鏡）</option>
+                    <option value="9">9 秒（詳細講解）</option>
                   </select>
                 </div>
               </div>
 
               <div class="grid-2">
                 <div class="stack-sm">
-                  <label style="font-weight: 600; font-size: 12.5px;">左上角標籤</label>
-                  <input id="rmBadgeInput" class="input" value="RONG STUDIO · 功能拆解" />
+                  <label style="font-weight: 600; font-size: 12.5px;">上方標籤</label>
+                  <input id="rmBadgeInput" class="input" value="RONG STUDIO · 原理拆解" />
                 </div>
                 <div class="stack-sm">
                   <label style="font-weight: 600; font-size: 12.5px;">主標題</label>
-                  <input id="rmTitleInput" class="input" value="3 步搞定自動化 AI 工作流" />
+                  <input id="rmTitleInput" class="input" value="RAG 的運作流程" />
                 </div>
               </div>
 
               <div class="stack-sm">
+                <label style="font-weight: 600; font-size: 12.5px;">底部總結字幕（圖解流程卡專用）</label>
+                <input id="rmFooterInput" class="input" placeholder="底部一句總結字幕（例如：將問題向量化、檢索知識庫並生成精準回答）" />
+              </div>
+
+              <div class="stack-sm">
                 <div class="row-between">
-                  <strong style="font-size: 13px;">內容條目（自動即時渲染到右側預覽）</strong>
+                  <strong style="font-size: 13px;">內容條目與卡片插圖（即時渲染到右側預覽）</strong>
                   <button id="btnRmAddItem" class="btn btn-sm" type="button">+ 新增條目</button>
                 </div>
                 <div id="rmItemsEditor" class="stack-sm"></div>
