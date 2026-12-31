@@ -13,6 +13,7 @@
       gemini_api_key: "",
       gemini_model: "gemini-helium",
       image_model: "gemini-nano-banana-2.1",
+      tts_accent: "mandarin_natural",
       jianying_draft_dir: "C:\\Users\\你的使用者名\\AppData\\Local\\JianyingPro\\User Data\\Projects\\com.lveditor.draft",
       capcut_draft_dir: "C:\\Users\\你的使用者名\\AppData\\Local\\CapCut\\User Data\\Projects\\com.lveditor.draft",
       persona_prompt:
@@ -43,7 +44,48 @@
     styles: [],
     activeStyleId: "style_cel_tech",
     selectedStyleId: "style_cel_tech",
+    drafts: [],
+    memory: { rules: "", approved_samples: [] },
+    clonedVoices: [],
+    ttsSegments: [],
+    ttsTopicId: null,
+    voiceCloneBlobs: { source: null, consent: null },
+    voiceCloneRecorder: null,
+    remotionCfg: {
+      template: "steps",
+      ratio: "9:16",
+      durationSec: 5,
+      badge: "RONG STUDIO · 功能拆解",
+      title: "3 步搞定自動化 AI 工作流",
+      items: [
+        { label: "自動抓情報", value: "30 秒", desc: "即時掃描 GitHub 與 YouTube 熱門項目", score: 40 },
+        { label: "AI 寫腳本與分鏡", value: "1 分鐘", desc: "自動套用個人寫作習慣與風格聖經", score: 75 },
+        { label: "一鍵匯出剪映草稿", value: "全自動", desc: "動畫＋字幕＋配音＋IP貼紙直接打包", score: 100 },
+      ],
+    },
+    rmRafId: null,
   };
+
+  const ACCENT_PROMPTS = {
+    mandarin_natural:
+      "請使用自然清晰、標準流暢的普通話（不要帶明顯台灣腔或過度播音腔），語速適中、自然有節奏地朗讀以下內容，只朗讀文字本身不要額外加詞：\n",
+    mandarin_casual:
+      "請使用自然輕鬆、像年輕大學生跟朋友聊天的標準普通話（不要帶明顯台灣腔），語氣真誠有活力，只朗讀文字本身不要額外加詞：\n",
+    mandarin_tech:
+      "請使用俐落專業、節奏明快的科技評測標準普通話（不要帶明顯台灣腔），重點字詞略有強調，只朗讀文字本身不要額外加詞：\n",
+    taiwan_casual:
+      "請用自然親切、像大學生分享好物的台灣口語中文朗讀以下旁白，只朗讀文字本身不要額外加詞：\n",
+    english_natural:
+      "Read the following script in a clear, natural, engaging American English creator voice. Output only the spoken script:\n",
+  };
+
+  const PRESET_VOICES = [
+    { id: "Puck", label: "Puck（活力男聲・推薦）" },
+    { id: "Orus", label: "Orus（沉穩科技解說）" },
+    { id: "Fenrir", label: "Fenrir（磁性低沉男聲）" },
+    { id: "Kore", label: "Kore（清晰知性女聲）" },
+    { id: "Zephyr", label: "Zephyr（輕快活潑女聲）" },
+  ];
 
   const DEFAULT_STYLES = [
     {
@@ -222,6 +264,10 @@
       ipProfile: state.ipProfile,
       styles: state.styles,
       activeStyleId: state.activeStyleId,
+      drafts: state.drafts,
+      memory: state.memory,
+      clonedVoices: state.clonedVoices,
+      remotionCfg: state.remotionCfg,
     };
     try {
       if (window.RongWeb) {
@@ -247,6 +293,14 @@
         state.styles = Array.isArray(parsed.styles) && parsed.styles.length ? parsed.styles : structuredClone(DEFAULT_STYLES);
         state.activeStyleId = parsed.activeStyleId || state.styles[0].id;
         state.selectedStyleId = state.activeStyleId;
+        state.drafts = Array.isArray(parsed.drafts) ? parsed.drafts : [];
+        state.memory = parsed.memory && typeof parsed.memory === "object"
+          ? { rules: parsed.memory.rules || "", approved_samples: Array.isArray(parsed.memory.approved_samples) ? parsed.memory.approved_samples : [] }
+          : { rules: "", approved_samples: [] };
+        state.clonedVoices = Array.isArray(parsed.clonedVoices) ? parsed.clonedVoices : [];
+        if (parsed.remotionCfg && typeof parsed.remotionCfg === "object") {
+          state.remotionCfg = { ...state.remotionCfg, ...parsed.remotionCfg };
+        }
         migrateDeprecatedModels();
         return;
       }
@@ -256,6 +310,21 @@
     state.styles = structuredClone(DEFAULT_STYLES);
     state.activeStyleId = state.styles[0].id;
     state.selectedStyleId = state.activeStyleId;
+  }
+
+  function buildCreatorMemoryBlock() {
+    const rules = (state.memory?.rules || "").trim();
+    const samples = (state.memory?.approved_samples || []).slice(0, 2);
+    if (!rules && !samples.length) return "";
+    let block = "\n【創作者長期記憶庫（必須嚴格遵守你的個人改稿習慣）】\n";
+    if (rules) block += `習慣與禁忌規則：\n${rules}\n`;
+    if (samples.length) {
+      block += "你過去親自審定喜歡的腳本口吻範例：\n";
+      samples.forEach((sm, idx) => {
+        block += `範例${idx + 1}：「${String(sm.script || "").slice(0, 240)}」\n`;
+      });
+    }
+    return block + "\n";
   }
 
   function getActiveStyle() {
@@ -395,6 +464,7 @@
     if (page === "studio") renderStudio();
     if (page === "ip") renderIpPage();
     if (page === "styles") renderStylesPage();
+    if (page === "remotion") renderRemotionPage();
   }
 
   // ==================== Page 1: Radar ====================
@@ -541,7 +611,7 @@
     try {
       const compact = targets.map((t) => ({ id: t.id, source: t.source, title: t.title, summary: t.summary }));
       const prompt =
-        `你是大學生不露臉 AI 自媒體選題總監。請閱讀以下 AI 情報清單，幫每一筆翻譯成吸引人的繁體中文重點摘要（說明為什麼適合大學生學習或靠 AI 變現），給予 6.0~9.9 的推薦評分，並標註一個 4~8 字標籤。\n` +
+        `你是大學生不露臉 AI 自媒體選題總監。請閱讀以下 AI 情報清單，幫每一筆翻譯成吸引人的繁體中文重點摘要（說明為什麼適合大學生學習或靠 AI 變現），給予 6.0~9.9 的推薦評分，並標註一個 4~8 字標籤。${buildCreatorMemoryBlock()}\n` +
         `嚴格回傳 JSON 物件：{"items":[{"id":"原id","summary":"繁體中文一句話切入摘要","money_tag":"變現/效率標籤","ai_score":9.2}]}\n\n` +
         JSON.stringify(compact);
       const { parsed } = await callGeminiTextJson(prompt);
@@ -782,19 +852,20 @@
       }[styleMode];
 
       let prompt = "";
+      const memBlock = buildCreatorMemoryBlock();
       if (action === "hook") {
         prompt =
-          `你是百萬播放短影片口播總監。人設：${persona}\n` +
+          `你是百萬播放短影片口播總監。人設：${persona}${memBlock}\n` +
           `請運用高留存鉤子公式（反常識數字 / 強烈痛點自嘲 / 直接先看震撼成果），重寫以下逐字稿的前 3-5 秒開場（保留後面段落，口語犀利、禁止「大家好」「在當今時代」等 AI 味套話）。\n` +
           `回傳 JSON：{"script":"更新後完整逐字稿"}\n\n選題：${cur.title}\n原逐字稿：\n${cur.script}`;
       } else if (action === "concise") {
         prompt =
-          `你是百萬播放短影片口播總監。人設：${persona}\n` +
+          `你是百萬播放短影片口播總監。人設：${persona}${memBlock}\n` +
           `請把以下逐字稿極致口語化、刪掉所有冗詞與書面語，改成短句高節奏（每句不超過 15 字方便不露臉氣口剪輯，總長控制 60-80 秒），回傳 JSON：{"script":"更新後完整逐字稿"}\n\n原逐字稿：\n${cur.script}`;
       } else {
         prompt =
           `你是頂級短影片編劇兼視覺分鏡導演（融合 ShortVideo-AI、yt-thumbnail-brief 與 baoyu-article-illustrator 專業方法論）。\n` +
-          `創作者人設：${persona}\n` +
+          `創作者人設：${persona}${memBlock}\n` +
           `腳本框架要求：${styleRules}\n` +
           `強制規則：\n` +
           `1. 禁止一切 AI 腔（嚴禁「在這個AI時代」「今天我要跟大家分享」「總而言之」），必須像大學生跟室友安利寶藏工具一樣自然、直接、有情緒節奏。\n` +
@@ -875,6 +946,12 @@
       styleSel.value = state.activeStyleId;
     }
 
+    // Sync TTS Voice selector (including cloned voices) + Accent + Per-Segment checklist
+    renderTtsVoiceOptions();
+    if ($("ttsAccentSelect")) $("ttsAccentSelect").value = state.settings.tts_accent || "mandarin_natural";
+    renderTtsSegments(cur);
+    renderClonedVoicesList();
+
     const wrap = $("studioShotUploads");
     const shots = cur.shots || [];
     wrap.innerHTML = shots
@@ -897,6 +974,7 @@
         </div>
         <div class="row-wrap">
           <button type="button" class="btn btn-sm btn-soft" data-gen-shot-img="${i}">⚡ AI 生本段圖</button>
+          ${isImgData ? `<button type="button" class="btn btn-sm" data-flow-shot="${i}" title="下載首幀圖並複製 Google Flow 運鏡詞">🎥 存圖去動起來</button>` : ""}
           ${isImgData ? `<button type="button" class="btn btn-sm" data-save-shot-style="${i}" title="將此圖存進風格知識庫">⭐ 存風格</button>` : ""}
           <label class="btn btn-sm" style="cursor:pointer;">
             上傳
@@ -910,6 +988,9 @@
 
     wrap.querySelectorAll("[data-gen-shot-img]").forEach((btn) =>
       btn.addEventListener("click", () => generateShotImage(Number(btn.dataset.genShotImg), btn))
+    );
+    wrap.querySelectorAll("[data-flow-shot]").forEach((btn) =>
+      btn.addEventListener("click", () => downloadShotForFlow(Number(btn.dataset.flowShot)))
     );
     wrap.querySelectorAll("[data-save-shot-style]").forEach((btn) =>
       btn.addEventListener("click", () => {
@@ -944,8 +1025,45 @@
       })
     );
 
+    // Live Track Diagnostics in Card D
     const boundCount = shots.filter((s) => s.asset_file || s.blob_id).length;
-    $("tlVideo").textContent = `已綁定 ${boundCount} / ${shots.length} 段分鏡畫面素材`;
+    $("tlVideo").textContent = boundCount > 0
+      ? `✓ 已綁定 ${boundCount} / ${shots.length} 段畫面素材`
+      : "尚未準備畫面素材（請在 B 區生成或上傳）";
+    $("tlVideo").classList.toggle("highlight", boundCount > 0);
+
+    const stickerMap = {};
+    for (const s of state.ipProfile.stickers || []) stickerMap[s.id] = s.image || "";
+    const stickerReadyCount = shots.filter((s) => {
+      const img = (s.sticker && stickerMap[s.sticker]) || state.ipProfile.reference_image || "";
+      return typeof img === "string" && img.startsWith("data:image/");
+    }).length;
+    if (stickerReadyCount > 0) {
+      $("tlSticker").textContent = `✓ 已就緒 ${stickerReadyCount} / ${shots.length} 段透明 IP 貼紙`;
+      $("tlSticker").classList.add("highlight");
+    } else {
+      $("tlSticker").textContent = "⚠️ 尚未在「④ 個人 IP 角色庫」上傳或生成貼紙（匯出將為 0 張）";
+      $("tlSticker").classList.remove("highlight");
+    }
+
+    const warnBox = $("draftConfigWarn");
+    if (warnBox) {
+      const warns = [];
+      if ((state.settings.jianying_draft_dir || "").includes("你的使用者名")) {
+        warns.push("你的「剪映草稿路徑」仍為預設「你的使用者名」，匯出 JSON 打開可能會找不到素材（可點右上角 ⚙ 填入真實使用者名，或直接把草稿包裡的 rong_studio_assets 全選拖進剪映）。");
+      }
+      if (stickerReadyCount === 0) {
+        warns.push("目前尚未設定任何透明 IP 貼紙，請先去「④ 個人 IP 角色庫」上傳或生成，才能自動加入貼紙軌。");
+      }
+      if (warns.length) {
+        warnBox.innerHTML = warns.map((w) => `<div>⚠️ ${escapeHtml(w)}</div>`).join("");
+        warnBox.classList.remove("hidden");
+      } else {
+        warnBox.classList.add("hidden");
+      }
+    }
+
+    renderDraftsArchive();
 
     if (cur.cover_file) {
       state.lastGenImageUrl = cur.cover_file;
@@ -1114,30 +1232,201 @@
     }
   }
 
-  async function generateTtsVoiceover() {
+  async function downloadShotForFlow(idx) {
     const cur = getCurrentTopic();
-    if (!cur || !cur.script?.trim()) return toast("請先在 ② 選題與腳本生成逐字稿！");
-    const key = requireApiKey();
-    if (!key) return;
+    const sh = cur?.shots?.[idx];
+    if (!sh?.asset_file?.startsWith("data:image/")) return;
+    const a = document.createElement("a");
+    a.href = sh.asset_file;
+    a.download = `shot_${idx + 1}_start_frame.png`;
+    a.click();
 
-    const cleanSpeech = cur.script
+    const activeStyle = getActiveStyle();
+    const motionPrompt =
+      `Animate this exact start frame in the identical ${activeStyle?.name || "2D cartoon"} style (preserve character face, outfit, colors, and outlines strictly). ` +
+      `Scene action: ${sh.prompt}. ${sh.visual_prompt ? `Visual details: ${sh.visual_prompt}. ` : ""}` +
+      `Motion direction: smooth cinematic slow push-in camera, expressive eye blink and subtle hand gesture, gently glowing ambient particles, clean 4-6 second loop-friendly clip, no text deformation, no style drift.`;
+
+    try {
+      await navigator.clipboard.writeText(motionPrompt);
+      toast(`✓ 已下載第 #${idx + 1} 格首幀圖並複製運鏡詞！直接丟進 Google Flow 生動畫即可！`);
+    } catch (_) {
+      toast(`✓ 已下載第 #${idx + 1} 格首幀圖（請手動開啟 Google Flow 丟入首幀圖）。`);
+    }
+  }
+
+  function renderDraftsArchive() {
+    const badge = $("draftsCountBadge");
+    const box = $("draftsArchiveList");
+    if (!box) return;
+    if (badge) badge.textContent = String(state.drafts.length);
+    if (!state.drafts.length) {
+      box.innerHTML = `<div class="muted" style="font-size: 12px; padding: 8px 0;">尚未產生任何草稿紀錄。點上方「🎬 一鍵生成剪映草稿」後會自動存放在這裡！</div>`;
+      return;
+    }
+    box.innerHTML = state.drafts
+      .map(
+        (d, idx) => `
+      <div class="card row-between" style="padding: 9px 10px; gap: 8px;">
+        <div style="flex:1; min-width: 140px;">
+          <div style="font-weight: 700; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(d.draft_name)}</div>
+          <div class="muted" style="font-size: 11px;">${escapeHtml(d.created_at || "")} · 畫面 ${d.tracks_summary?.videos_or_images ?? 0} / 貼紙 ${d.tracks_summary?.ip_stickers ?? 0} / 配音 ${d.tracks_summary?.audios ?? 0} / 字幕 ${d.tracks_summary?.subtitles ?? 0}</div>
+        </div>
+        <div class="row-wrap" style="gap: 4px;">
+          <button type="button" class="btn btn-sm btn-soft" data-dl-draft="${idx}">⬇ 下載</button>
+          ${d.topic_id ? `<button type="button" class="btn btn-sm" data-jump-draft-topic="${escapeHtml(d.topic_id)}">選題</button>` : ""}
+          <button type="button" class="btn btn-sm btn-danger" data-del-draft="${idx}">🗑️</button>
+        </div>
+      </div>`
+      )
+      .join("");
+
+    box.querySelectorAll("[data-dl-draft]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const d = state.drafts[Number(btn.dataset.dlDraft)];
+        if (!d?.archive_blob_id || !window.RongWeb) return toast("找不到此草稿壓縮檔");
+        const rec = await window.RongWeb.getBlobRecord(d.archive_blob_id);
+        if (!rec?.blob) return toast("此草稿檔案已被清理");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(rec.blob);
+        a.download = rec.filename || `${d.draft_name}_剪映完整草稿包.zip`;
+        a.click();
+        toast("✓ 已重新下載草稿完整包 (.zip)！");
+      })
+    );
+    box.querySelectorAll("[data-jump-draft-topic]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const tid = btn.dataset.jumpDraftTopic;
+        if (state.topics.some((t) => t.id === tid)) {
+          state.selectedTopicId = tid;
+          renderStudio();
+          toast("已切換到該草稿對應選題");
+        }
+      })
+    );
+    box.querySelectorAll("[data-del-draft]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const idx = Number(btn.dataset.delDraft);
+        const removed = state.drafts.splice(idx, 1)[0];
+        if (removed?.archive_blob_id && window.RongWeb?.deleteBlob) {
+          try { await window.RongWeb.deleteBlob(removed.archive_blob_id); } catch (_) {}
+        }
+        await saveState();
+        renderDraftsArchive();
+        toast("已移除草稿紀錄");
+      })
+    );
+  }
+
+  function renderTtsVoiceOptions() {
+    const sel = $("ttsVoiceSelect");
+    if (!sel) return;
+    const prev = sel.value;
+    const clonedOpts = (state.clonedVoices || []).map(
+      (v) => `<option value="${escapeHtml(v.id)}">⭐ ${escapeHtml(v.name)}（我的克隆音）</option>`
+    );
+    const presetOpts = PRESET_VOICES.map(
+      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
+    );
+    sel.innerHTML = [...clonedOpts, ...presetOpts].join("");
+    if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  }
+
+  function parseScriptSegments(script) {
+    const lines = String(script || "")
       .split(/\r?\n/)
-      .map((ln) => ln.replace(/^【[^】]*】\s*/, "").trim())
-      .filter(Boolean)
-      .join("。");
+      .map((ln) => ln.trim())
+      .filter(Boolean);
+    return lines.map((ln, idx) => {
+      const m = ln.match(/^【([^】]+)】\s*(.*)$/);
+      const label = m ? m[1] : `第 ${idx + 1} 段`;
+      const text = (m ? m[2] : ln).trim();
+      return { idx, label, text, checked: true, blob: null };
+    }).filter((s) => s.text.length > 0);
+  }
 
-    const voiceName = $("ttsVoiceSelect")?.value || "Puck";
-    const btn = $("btnGenTtsAudio");
-    btn.disabled = true;
-    btn.textContent = "Gemini TTS 配音中...";
+  function renderTtsSegments(cur) {
+    const box = $("ttsSegmentList");
+    if (!box || !cur) return;
+    if (state.ttsTopicId !== cur.id) {
+      state.ttsTopicId = cur.id;
+      state.ttsSegments = parseScriptSegments(cur.script);
+    }
+    const segs = state.ttsSegments;
+    if (!segs.length) {
+      box.innerHTML = `<div class="muted" style="font-size: 12px;">尚未有逐字稿段落，請先到 ② 選題與腳本生成逐字稿。</div>`;
+      return;
+    }
+    box.innerHTML = segs
+      .map(
+        (seg, i) => `
+      <div class="row-between" style="gap: 8px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 12px;">
+        <label class="row-wrap" style="flex:1; min-width: 150px; cursor: pointer;">
+          <input type="checkbox" data-tts-chk="${i}" ${seg.checked ? "checked" : ""} />
+          <span class="pill mono">${escapeHtml(seg.label)}</span>
+          <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;">${escapeHtml(seg.text)}</span>
+        </label>
+        <div class="row-wrap" style="gap: 4px;">
+          ${seg.blob ? `<span class="pill pill-success">✓ 已配</span>` : ""}
+          <button type="button" class="btn btn-sm btn-soft" data-tts-one="${i}">⚡ 單配此段</button>
+        </div>
+      </div>`
+      )
+      .join("");
+
+    box.querySelectorAll("[data-tts-chk]").forEach((chk) =>
+      chk.addEventListener("change", () => {
+        state.ttsSegments[Number(chk.dataset.ttsChk)].checked = chk.checked;
+      })
+    );
+    box.querySelectorAll("[data-tts-one]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const i = Number(btn.dataset.ttsOne);
+        const seg = state.ttsSegments[i];
+        if (!seg) return;
+        const voiceName = $("ttsVoiceSelect")?.value || "Puck";
+        const accentKey = $("ttsAccentSelect")?.value || "mandarin_natural";
+        btn.disabled = true;
+        btn.textContent = "配音中...";
+        try {
+          const blob = await synthesizeSingleTtsSegment(seg.text, voiceName, accentKey);
+          seg.blob = blob;
+          seg.checked = true;
+          // Bind preview immediately so user can listen right away
+          const file = new File([blob], `tts_seg${i + 1}_${voiceName}.wav`, { type: "audio/wav" });
+          const uploaded = await storeLocalBrowserFile(file, "audio");
+          cur.voiceover_file = uploaded.file_url;
+          cur.voiceover_filename = uploaded.filename;
+          cur.voiceover_blob_id = uploaded.blob_id;
+          await persistCurrentTopic(true);
+          renderStudio();
+          toast(`✓「${seg.label}」單段配音完成，已可試聽！`);
+        } catch (e) {
+          toast(`單段配音失敗：${e.message}`);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "⚡ 單配此段";
+        }
+      })
+    );
+  }
+
+  async function synthesizeSingleTtsSegment(text, voiceName, accentKey) {
+    const key = requireApiKey();
+    if (!key) throw new Error("尚未設定 Gemini API Key");
+    const prefix = ACCENT_PROMPTS[accentKey] || ACCENT_PROMPTS.mandarin_natural;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
     try {
       const resp = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(key)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
-            contents: [{ parts: [{ text: `請用自然、有節奏感、像大學生分享好物的台灣/繁體中文口吻朗讀以下旁白：\n${cleanSpeech}` }] }],
+            contents: [{ parts: [{ text: `${prefix}${text}` }] }],
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
@@ -1161,30 +1450,400 @@
       if (!audioInline) throw new Error("TTS 模型未回傳音頻資料");
 
       const mime = (audioInline.mimeType || audioInline.mime_type || "audio/wav").toLowerCase();
-      let blob;
       if (mime.includes("l16") || mime.includes("pcm")) {
         const rateMatch = mime.match(/rate=(\d+)/);
         const rate = rateMatch ? Number(rateMatch[1]) : 24000;
-        blob = window.RongWeb.pcmBase64ToWavBlob(audioInline.data, rate);
-      } else {
-        const bin = atob(audioInline.data);
-        const arr = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-        blob = new Blob([arr], { type: mime });
+        return window.RongWeb.pcmBase64ToWavBlob(audioInline.data, rate);
       }
-      const file = new File([blob], `tts_${voiceName}_${Date.now()}.wav`, { type: "audio/wav" });
+      const bin = atob(audioInline.data);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    } catch (e) {
+      if (e.name === "AbortError") throw new Error("請求逾時（45秒），請勾選較少段落重試");
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function generateTtsVoiceover() {
+    const cur = getCurrentTopic();
+    if (!cur || !cur.script?.trim()) return toast("請先在 ② 選題與腳本生成逐字稿！");
+    if (!requireApiKey()) return;
+
+    if (state.ttsTopicId !== cur.id) {
+      state.ttsTopicId = cur.id;
+      state.ttsSegments = parseScriptSegments(cur.script);
+    }
+    const selected = state.ttsSegments.filter((s) => s.checked);
+    if (!selected.length) return toast("請至少勾選 1 個要配音的段落！");
+
+    const voiceName = $("ttsVoiceSelect")?.value || "Puck";
+    const accentKey = $("ttsAccentSelect")?.value || "mandarin_natural";
+    const btn = $("btnGenTtsAudio");
+    btn.disabled = true;
+
+    try {
+      const blobs = [];
+      for (let i = 0; i < selected.length; i++) {
+        const seg = selected[i];
+        btn.textContent = `配音中 (${i + 1}/${selected.length}) ${seg.label}...`;
+        const b = await synthesizeSingleTtsSegment(seg.text, voiceName, accentKey);
+        seg.blob = b;
+        blobs.push(b);
+      }
+
+      btn.textContent = "正在無縫拼接音軌...";
+      const mergedWav = blobs.length === 1
+        ? blobs[0]
+        : await window.RongWeb.concatAudioBlobsToWav(blobs, 200);
+      const file = new File([mergedWav], `tts_${voiceName}_${Date.now()}.wav`, { type: "audio/wav" });
       const uploaded = await storeLocalBrowserFile(file, "audio");
       cur.voiceover_file = uploaded.file_url;
       cur.voiceover_filename = uploaded.filename;
       cur.voiceover_blob_id = uploaded.blob_id;
       await persistCurrentTopic(true);
       renderStudio();
-      toast(`✓ Gemini TTS（${voiceName}）AI 旁白生成完成並自動綁定！`);
+      toast(`✓ 已逐段完成 ${selected.length} 段配音並無縫拼接綁定！`);
     } catch (e) {
       toast("AI 配音失敗：" + e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "⚡ 一鍵 AI 生成旁白（Gemini TTS）";
+      btn.textContent = "⚡ 逐段生成勾選段落並無縫拼接（防卡死）";
+    }
+  }
+
+  function renderClonedVoicesList() {
+    const box = $("clonedVoicesList");
+    if (!box) return;
+    if (!state.clonedVoices.length) {
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = state.clonedVoices
+      .map(
+        (v, idx) => `
+      <div class="row-between" style="font-size:12px; padding:5px 8px; background:var(--surface); border:1px solid var(--border); border-radius:6px;">
+        <span>⭐ ${escapeHtml(v.name)} <span class="mono muted">(${escapeHtml(v.id)})</span></span>
+        <button type="button" class="btn btn-sm btn-danger" data-del-voice="${idx}">移除</button>
+      </div>`
+      )
+      .join("");
+    box.querySelectorAll("[data-del-voice]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        state.clonedVoices.splice(Number(btn.dataset.delVoice), 1);
+        await saveState();
+        renderTtsVoiceOptions();
+        renderClonedVoicesList();
+      })
+    );
+  }
+
+  async function recordCloneSample(slot, startBtnId, stopBtnId, statusId) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = [];
+      const mr = new MediaRecorder(stream);
+      state.voiceCloneRecorder = mr;
+      mr.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      mr.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: "audio/webm" });
+        state.voiceCloneBlobs[slot] = blob;
+        $(statusId).textContent = `✓ 已錄製 (${Math.round(blob.size / 1024)} KB)`;
+        $(startBtnId).classList.remove("hidden");
+        $(stopBtnId).classList.add("hidden");
+      };
+      mr.start();
+      $(startBtnId).classList.add("hidden");
+      $(stopBtnId).classList.remove("hidden");
+      $(statusId).textContent = "● 錄音中...";
+    } catch (e) {
+      toast("無法存取麥克風：" + e.message);
+    }
+  }
+
+  async function createClonedVoice() {
+    const key = requireApiKey();
+    if (!key) return;
+    if (!state.voiceCloneBlobs.source || !state.voiceCloneBlobs.consent) {
+      return toast("請先錄製或上傳「1. 聲音樣本」與「2. 授權聲明錄音」兩段音檔！");
+    }
+    const displayName = ($("voiceCloneNameInput")?.value || "我的專屬聲音").trim();
+    const btn = $("btnCreateVoiceClone");
+    const status = $("voiceCloneStatus");
+    btn.disabled = true;
+    btn.textContent = "轉碼並上傳克隆中...";
+    status.textContent = "正在將兩段音檔轉為 24kHz mono WAV 並呼叫 Gemini Voice Replication API...";
+    try {
+      const [srcB64, consentB64] = await Promise.all([
+        window.RongWeb.audioBlobToWav24kBase64(state.voiceCloneBlobs.source),
+        window.RongWeb.audioBlobToWav24kBase64(state.voiceCloneBlobs.consent),
+      ]);
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/voices?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            store: true,
+            voice: {
+              model: "gemini-3.8-flash-tts",
+              type: "replicated",
+              display_name: displayName,
+              replicated: {
+                source_audio: { mime_type: "audio/wav", data: srcB64 },
+                consent_audio: { mime_type: "audio/wav", data: consentB64 },
+              },
+            },
+          }),
+        }
+      );
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+      const voiceId = data.id || (data.name || "").split("/").pop();
+      if (!voiceId) throw new Error("API 未回傳 voice_id");
+      state.clonedVoices.unshift({ id: voiceId, name: displayName });
+      await saveState();
+      renderTtsVoiceOptions();
+      renderClonedVoicesList();
+      $("ttsVoiceSelect").value = voiceId;
+      status.textContent = `✅ 克隆成功！已加入上方選單並自動選用（ID: ${voiceId}）`;
+      toast(`🎉 聲音克隆成功！以後配音都能直接選「⭐ ${displayName}」！`);
+    } catch (e) {
+      status.textContent = `❌ 克隆失敗：${e.message}（若提示權限/帳單層級不足，亦可改用 Fish Audio / CosyVoice 生成後透過「📁 上傳」分頁綁定）`;
+      toast("聲音克隆失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🧬 一鍵克隆我的聲音（Gemini TTS）";
+    }
+  }
+
+  async function learnFromCurrentTopic() {
+    const cur = getCurrentTopic();
+    if (!cur) return;
+    await persistCurrentTopic(true);
+    if (!cur.script?.trim()) return toast("請先有逐字稿內容再讓 AI 學習！");
+    const btn = $("btnLearnFromTopic");
+    btn.disabled = true;
+    btn.textContent = "記憶中...";
+    try {
+      const prompt =
+        `請分析以下這位不露臉大學生 AI 自媒體博主親自修改定稿的腳本，提煉出 2–3 條「可複用的寫作習慣、語氣偏好、句型特色與禁忌」：\n` +
+        `嚴格回傳 JSON：{"rules":"用條列簡短寫出2-3條寫作習慣"}\n\n` +
+        `既有規則：${state.memory.rules || "無"}\n本次定稿腳本：\n${cur.script}`;
+      const { parsed } = await callGeminiTextJson(prompt);
+      if (parsed.rules) {
+        const merged = [state.memory.rules.trim(), String(parsed.rules).trim()].filter(Boolean).join("\n");
+        state.memory.rules = merged.slice(-1200);
+      }
+      state.memory.approved_samples.unshift({
+        title: cur.title,
+        script: cur.script.slice(0, 400),
+        saved_at: new Date().toLocaleDateString(),
+      });
+      state.memory.approved_samples = state.memory.approved_samples.slice(0, 3);
+      await saveState();
+      syncSettingsUI();
+      toast("🧠 已記住你的修改習慣！未來每次 AI 寫稿與評分都會自動套用！");
+    } catch (e) {
+      toast("記憶分析失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🧠 記住我的修改習慣";
+    }
+  }
+
+  // ==================== Page 6: Remotion Feature-Explainer Studio ====================
+  function renderRemotionPage() {
+    const topicSel = $("rmTopicSelect");
+    const shotSel = $("rmTargetShotSelect");
+    if (topicSel) {
+      topicSel.innerHTML = state.topics
+        .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)}</option>`)
+        .join("");
+      const cur = getCurrentTopic();
+      if (cur) topicSel.value = cur.id;
+    }
+    if (shotSel) {
+      const cur = getCurrentTopic();
+      const shots = cur?.shots || [];
+      shotSel.innerHTML = shots.length
+        ? shots.map((sh, i) => `<option value="${i}">綁定到分鏡 #${i + 1} (${escapeHtml(sh.time_range)})</option>`).join("")
+        : `<option value="-1">目前選題無分鏡</option>`;
+    }
+
+    const cfg = state.remotionCfg;
+    document.querySelectorAll("#rmTemplateChips .chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.rmtpl === cfg.template);
+    });
+    $("rmRatioSelect").value = cfg.ratio || "9:16";
+    $("rmDurationSelect").value = String(cfg.durationSec || 5);
+    $("rmBadgeInput").value = cfg.badge || "";
+    $("rmTitleInput").value = cfg.title || "";
+
+    const canvas = $("rmCanvas");
+    if (canvas) {
+      if (cfg.ratio === "16:9") {
+        canvas.width = 960;
+        canvas.height = 540;
+      } else {
+        canvas.width = 540;
+        canvas.height = 960;
+      }
+    }
+
+    renderRemotionItemsEditor();
+    drawRemotionStaticPreview(0.95);
+    if ($("rmTsxCode") && window.RongRemotion) {
+      $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(cfg);
+    }
+  }
+
+  function renderRemotionItemsEditor() {
+    const box = $("rmItemsEditor");
+    if (!box) return;
+    const items = state.remotionCfg.items || [];
+    box.innerHTML = items
+      .map(
+        (it, i) => `
+      <div class="card stack-sm" style="padding:10px; background:var(--bg);">
+        <div class="row-between">
+          <strong style="font-size:12px;">條目 #${i + 1}</strong>
+          <button type="button" class="btn btn-sm btn-danger" data-rm-del="${i}">刪除</button>
+        </div>
+        <div class="grid-2" style="gap:8px;">
+          <input class="input" style="padding:5px 8px;" data-rm-idx="${i}" data-rm-field="label" value="${escapeHtml(it.label || "")}" placeholder="名稱 / 指令" />
+          <input class="input" style="padding:5px 8px;" data-rm-idx="${i}" data-rm-field="value" value="${escapeHtml(it.value || "")}" placeholder="數值 / 亮點標籤" />
+        </div>
+        <div class="row-wrap" style="gap:8px;">
+          <input class="input" style="flex:1; padding:5px 8px;" data-rm-idx="${i}" data-rm-field="desc" value="${escapeHtml(it.desc || "")}" placeholder="一句話說明" />
+          <input class="input" type="number" min="10" max="100" style="width:74px; padding:5px 8px;" data-rm-idx="${i}" data-rm-field="score" value="${Number(it.score || 70)}" title="柱狀圖比例 10-100" />
+        </div>
+      </div>`
+      )
+      .join("");
+
+    box.querySelectorAll("[data-rm-field]").forEach((el) =>
+      el.addEventListener("input", () => {
+        const idx = Number(el.dataset.rmIdx);
+        const f = el.dataset.rmField;
+        state.remotionCfg.items[idx][f] = f === "score" ? Number(el.value || 50) : el.value;
+        saveState();
+        drawRemotionStaticPreview(0.95);
+        if ($("rmTsxCode") && window.RongRemotion) {
+          $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(state.remotionCfg);
+        }
+      })
+    );
+    box.querySelectorAll("[data-rm-del]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        state.remotionCfg.items.splice(Number(btn.dataset.rmDel), 1);
+        saveState();
+        renderRemotionItemsEditor();
+        drawRemotionStaticPreview(0.95);
+      })
+    );
+  }
+
+  function drawRemotionStaticPreview(progress = 0.95) {
+    const canvas = $("rmCanvas");
+    if (!canvas || !window.RongRemotion) return;
+    window.RongRemotion.renderFrame(canvas.getContext("2d"), canvas.width, canvas.height, state.remotionCfg, progress);
+  }
+
+  function playRemotionPreview() {
+    const canvas = $("rmCanvas");
+    if (!canvas || !window.RongRemotion) return;
+    if (state.rmRafId) cancelAnimationFrame(state.rmRafId);
+    const durMs = Math.max(2000, Number(state.remotionCfg.durationSec || 5) * 1000);
+    const start = performance.now();
+    const ctx = canvas.getContext("2d");
+
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / durMs);
+      window.RongRemotion.renderFrame(ctx, canvas.width, canvas.height, state.remotionCfg, p);
+      if (p < 1) {
+        state.rmRafId = requestAnimationFrame(tick);
+      } else {
+        state.rmRafId = null;
+      }
+    };
+    state.rmRafId = requestAnimationFrame(tick);
+  }
+
+  async function aiFillRemotionFromTopic() {
+    const cur = getCurrentTopic();
+    if (!cur) return toast("請先選擇一個選題！");
+    const btn = $("btnRmAiFill");
+    btn.disabled = true;
+    btn.textContent = "Gemini 設計動畫數據中...";
+    try {
+      const prompt =
+        `你是頂級 Remotion 動態圖表編導。請根據以下選題與腳本，提煉出最適合做成「${state.remotionCfg.template}」動態功能介紹動畫的精簡文案。${buildCreatorMemoryBlock()}\n` +
+        `選題：${cur.title}\n腳本：\n${cur.script || ""}\n\n` +
+        `嚴格回傳 JSON：\n` +
+        `{"badge":"6-12字標籤","title":"10-16字吸睛主標題","items":[{"label":"精簡標題","value":"亮點數據或時間","desc":"18字內說明","score":45},{"label":"...","value":"...","desc":"...","score":75},{"label":"...","value":"...","desc":"...","score":100}]}`;
+      const { parsed } = await callGeminiTextJson(prompt);
+      if (parsed.badge) state.remotionCfg.badge = parsed.badge;
+      if (parsed.title) state.remotionCfg.title = parsed.title;
+      if (Array.isArray(parsed.items) && parsed.items.length) state.remotionCfg.items = parsed.items.slice(0, 4);
+      await saveState();
+      renderRemotionPage();
+      playRemotionPreview();
+      toast("✓ 已自動填入選題動畫內容並開始預覽！");
+    } catch (e) {
+      toast("AI 填入失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ AI 根據目前選題自動填內容";
+    }
+  }
+
+  async function recordAndBindRemotion(bindToShot = true) {
+    const canvas = $("rmCanvas");
+    if (!canvas || !window.RongRemotion) return;
+    const status = $("rmRecordStatus");
+    const btn = bindToShot ? $("btnRmRecordBind") : $("btnRmDownloadWebm");
+    const dur = Number(state.remotionCfg.durationSec || 5);
+    btn.disabled = true;
+    status.textContent = `🎥 正在即時錄製 ${dur} 秒動畫短片（.webm）...請保持此分頁在前景`;
+    try {
+      const blob = await window.RongRemotion.recordCanvasToWebm(canvas, state.remotionCfg, dur, 30);
+      const fname = `remotion_${state.remotionCfg.template}_${Date.now()}.webm`;
+      if (bindToShot) {
+        const cur = getCurrentTopic();
+        const shotIdx = Number($("rmTargetShotSelect")?.value ?? -1);
+        if (cur && shotIdx >= 0 && cur.shots?.[shotIdx]) {
+          const file = new File([blob], fname, { type: "video/webm" });
+          const uploaded = await storeLocalBrowserFile(file, "video");
+          cur.shots[shotIdx].blob_id = uploaded.blob_id;
+          cur.shots[shotIdx].asset_file = uploaded.filename;
+          cur.shots[shotIdx].status = "ready";
+          await persistCurrentTopic(true);
+          status.textContent = `✅ 已錄製完成並成功綁定到「分鏡 #${shotIdx + 1}」！現在回 ③ 匯出剪映草稿會直接帶入這段動畫影片！`;
+          toast(`🎉 動畫短片已綁定到分鏡 #${shotIdx + 1}！`);
+        } else {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = fname;
+          a.click();
+          status.textContent = "✅ 已下載動畫短片 (.webm)！";
+        }
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = fname;
+        a.click();
+        status.textContent = `✅ 已下載動畫短片：${fname}`;
+        toast("✓ 已下載動畫短片 (.webm)！");
+      }
+    } catch (e) {
+      status.textContent = `❌ 錄製失敗：${e.message}`;
+      toast("錄製失敗：" + e.message);
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -1486,12 +2145,24 @@
       cur.status = "draft_exported";
       cur.last_export_path = res.draft_path;
       state.lastExportPath = res.draft_path;
+      state.drafts.unshift({
+        archive_blob_id: res.archive_blob_id,
+        draft_name: res.draft_name,
+        draft_path: res.draft_path,
+        tracks_summary: res.tracks_summary,
+        created_at: res.created_at,
+        editor: res.editor,
+        aspect_ratio: res.aspect_ratio,
+        topic_id: res.topic_id,
+        topic_title: res.topic_title,
+      });
       await saveState();
       $("exportResultBox").classList.remove("hidden");
       $("exportResultTip").textContent = `${res.tip}（字幕 ${res.tracks_summary.subtitles} 句 · 畫面 ${res.tracks_summary.videos_or_images} 段 · 音頻 ${res.tracks_summary.audios} 段 · 透明IP貼紙 ${res.tracks_summary.ip_stickers} 張）`;
       $("exportResultPath").textContent = res.draft_path;
       renderTopics();
-      toast(res.wroteDirect ? "🎉 已直接寫入剪映草稿資料夾！" : "已下載字幕與草稿檔（建議授權剪映夾直接寫入）");
+      renderDraftsArchive();
+      toast(res.wroteDirect ? "🎉 已直接寫入剪映草稿資料夾並備份至存放箱！" : "📦 已下載完整草稿包 (.zip) 並備份至存放箱！");
     } catch (e) {
       toast("匯出失敗：" + e.message);
     } finally {
@@ -1719,6 +2390,13 @@
     $("setJianyingDir").value = s.jianying_draft_dir || "";
     $("setCapcutDir").value = s.capcut_draft_dir || "";
     $("setPersonaPrompt").value = s.persona_prompt || "";
+    if ($("setMemoryRules")) $("setMemoryRules").value = state.memory?.rules || "";
+    const memCount = (state.memory?.approved_samples || []).length;
+    if ($("memoryExamplesCount")) $("memoryExamplesCount").textContent = `已記住 ${memCount} 篇範文`;
+    if ($("statusMemoryCount")) {
+      const ruleCount = (state.memory?.rules || "").split(/\r?\n/).filter((l) => l.trim()).length;
+      $("statusMemoryCount").textContent = `記憶：${ruleCount} 條習慣 / ${memCount} 篇範文`;
+    }
 
     const hasKey = Boolean((s.gemini_api_key || "").trim());
     const pill = $("apiStatusPill");
@@ -1784,6 +2462,9 @@
       capcut_draft_dir: $("setCapcutDir").value.trim(),
       persona_prompt: $("setPersonaPrompt").value.trim(),
     };
+    if ($("setMemoryRules")) {
+      state.memory.rules = $("setMemoryRules").value.trim();
+    }
     await saveState();
     syncSettingsUI();
     $("settingsModal").classList.add("hidden");
@@ -1902,6 +2583,7 @@
       toast("已新建空白選題");
     });
     $("btnSaveTopic").addEventListener("click", () => persistCurrentTopic(false));
+    $("btnLearnFromTopic").addEventListener("click", learnFromCurrentTopic);
     $("tdScriptInput").addEventListener("input", (e) => updateDurationEst(e.target.value));
     $("btnAiGenerateScript").addEventListener("click", () => runAiScript("full"));
     $("btnConciseScript").addEventListener("click", () => runAiScript("concise"));
@@ -1949,6 +2631,88 @@
       })
     );
     $("btnGenTtsAudio").addEventListener("click", generateTtsVoiceover);
+    $("ttsAccentSelect").addEventListener("change", async (e) => {
+      state.settings.tts_accent = e.target.value;
+      await saveState();
+    });
+    $("chkTtsSelectAll").addEventListener("change", (e) => {
+      const checked = e.target.checked;
+      state.ttsSegments.forEach((s) => (s.checked = checked));
+      const cur = getCurrentTopic();
+      if (cur) renderTtsSegments(cur);
+    });
+    $("btnToggleVoiceClone").addEventListener("click", () => $("voiceClonePanel").classList.toggle("hidden"));
+    $("btnCloseVoiceClone").addEventListener("click", () => $("voiceClonePanel").classList.add("hidden"));
+    $("btnRecVoiceSrc").addEventListener("click", () => recordCloneSample("source", "btnRecVoiceSrc", "btnStopVoiceSrc", "voiceSrcStatus"));
+    $("btnStopVoiceSrc").addEventListener("click", () => state.voiceCloneRecorder?.stop());
+    $("btnRecVoiceConsent").addEventListener("click", () => recordCloneSample("consent", "btnRecVoiceConsent", "btnStopVoiceConsent", "voiceConsentStatus"));
+    $("btnStopVoiceConsent").addEventListener("click", () => state.voiceCloneRecorder?.stop());
+    $("voiceSrcFileInput").addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      state.voiceCloneBlobs.source = f;
+      $("voiceSrcStatus").textContent = `✓ 已選擇：${f.name}`;
+    });
+    $("voiceConsentFileInput").addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      state.voiceCloneBlobs.consent = f;
+      $("voiceConsentStatus").textContent = `✓ 已選擇：${f.name}`;
+    });
+    $("btnCreateVoiceClone").addEventListener("click", createClonedVoice);
+
+    // Remotion Studio bindings
+    $("rmTopicSelect").addEventListener("change", (e) => {
+      state.selectedTopicId = e.target.value;
+      renderRemotionPage();
+    });
+    $("btnRmAiFill").addEventListener("click", aiFillRemotionFromTopic);
+    $("rmTemplateChips").querySelectorAll(".chip").forEach((c) =>
+      c.addEventListener("click", () => {
+        state.remotionCfg.template = c.dataset.rmtpl;
+        saveState();
+        renderRemotionPage();
+        playRemotionPreview();
+      })
+    );
+    $("rmRatioSelect").addEventListener("change", (e) => {
+      state.remotionCfg.ratio = e.target.value;
+      saveState();
+      renderRemotionPage();
+    });
+    $("rmDurationSelect").addEventListener("change", (e) => {
+      state.remotionCfg.durationSec = Number(e.target.value || 5);
+      saveState();
+    });
+    $("rmBadgeInput").addEventListener("input", (e) => {
+      state.remotionCfg.badge = e.target.value;
+      saveState();
+      drawRemotionStaticPreview(0.95);
+    });
+    $("rmTitleInput").addEventListener("input", (e) => {
+      state.remotionCfg.title = e.target.value;
+      saveState();
+      drawRemotionStaticPreview(0.95);
+    });
+    $("btnRmAddItem").addEventListener("click", () => {
+      state.remotionCfg.items.push({ label: "新步驟", value: "重點", desc: "輸入一句說明", score: 80 });
+      saveState();
+      renderRemotionItemsEditor();
+      drawRemotionStaticPreview(0.95);
+    });
+    $("btnRmPlay").addEventListener("click", playRemotionPreview);
+    $("btnRmRecordBind").addEventListener("click", () => recordAndBindRemotion(true));
+    $("btnRmDownloadWebm").addEventListener("click", () => recordAndBindRemotion(false));
+    $("btnCopyRmTsx").addEventListener("click", async () => {
+      await navigator.clipboard.writeText($("rmTsxCode").value);
+      toast("✓ 已複製標準 Remotion React (.tsx) 程式碼！");
+    });
+    $("btnClearMemorySamples").addEventListener("click", async () => {
+      state.memory.approved_samples = [];
+      await saveState();
+      syncSettingsUI();
+      toast("已清空已儲存的範文範例");
+    });
     $("btnGenAllShots").addEventListener("click", generateAllCartoonShots);
     $("studioStyleSelect").addEventListener("change", async (e) => {
       state.activeStyleId = e.target.value;
@@ -2171,6 +2935,10 @@
         ipProfile: state.ipProfile,
         styles: state.styles,
         activeStyleId: state.activeStyleId,
+        drafts: state.drafts,
+        memory: state.memory,
+        clonedVoices: state.clonedVoices,
+        remotionCfg: state.remotionCfg,
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -2188,6 +2956,10 @@
         if (parsed.ipProfile) state.ipProfile = parsed.ipProfile;
         if (Array.isArray(parsed.styles) && parsed.styles.length) state.styles = parsed.styles;
         if (parsed.activeStyleId) state.activeStyleId = parsed.activeStyleId;
+        if (Array.isArray(parsed.drafts)) state.drafts = parsed.drafts;
+        if (parsed.memory) state.memory = parsed.memory;
+        if (Array.isArray(parsed.clonedVoices)) state.clonedVoices = parsed.clonedVoices;
+        if (parsed.remotionCfg) state.remotionCfg = parsed.remotionCfg;
         if (state.topics.length) state.selectedTopicId = state.topics[0].id;
         await saveState();
         syncSettingsUI();
@@ -2195,6 +2967,7 @@
         renderTopics();
         renderIpPage();
         renderStylesPage();
+        renderRemotionPage();
         toast("✓ 備份資料已匯入完成！");
       } catch (_) {
         toast("匯入失敗：JSON 格式錯誤");

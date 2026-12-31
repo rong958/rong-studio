@@ -31,7 +31,8 @@
       <button data-nav="studio" class="btn btn-sm nav-mobile-btn">③ 錄製與動畫草稿</button>
       <button data-nav="ip" class="btn btn-sm nav-mobile-btn">④ 個人 IP 角色</button>
       <button data-nav="styles" class="btn btn-sm nav-mobile-btn">⑤ 風格知識庫</button>
-      <button data-nav="publish" class="btn btn-sm nav-mobile-btn">⑥ 發佈數據 (V3)</button>
+      <button data-nav="remotion" class="btn btn-sm nav-mobile-btn">⑥ Remotion 動畫</button>
+      <button data-nav="publish" class="btn btn-sm nav-mobile-btn">⑦ 發佈數據 (V3)</button>
     </nav>
 
     <div class="workspace">
@@ -60,12 +61,16 @@
               <span>⑤ 風格知識庫</span>
               <span id="styleCountBadge" class="badge">4</span>
             </button>
+            <button data-nav="remotion" class="nav-btn">
+              <span>⑥ Remotion 功能動畫</span>
+              <span class="badge">動畫</span>
+            </button>
           </div>
 
           <div class="nav-section-label" style="margin-top: 20px;">V3 擴充預留</div>
           <div class="nav-list">
             <button data-nav="publish" class="nav-btn muted-nav">
-              <span>⑥ 發佈與數據復盤</span>
+              <span>⑦ 發佈與數據復盤</span>
               <span class="badge">V3</span>
             </button>
           </div>
@@ -77,6 +82,7 @@
             <div id="statusTextModel">文字：gemini-helium</div>
             <div id="statusImgModel">生圖：Nano Banana 2.1</div>
             <div id="statusActiveStyle">風格：賽璐璐科技動畫風</div>
+            <div id="statusMemoryCount">記憶：0 條創作習慣</div>
             <div id="statusDraftDir">剪映夾：尚未授權</div>
           </div>
           <button id="btnBindJianyingDir" class="btn btn-sm" type="button">📂 授權本機剪映草稿夾</button>
@@ -167,7 +173,10 @@
               <div class="stack-sm">
                 <div class="row-between">
                   <strong>A. 爆款標題候選 & 封面大字</strong>
-                  <button id="btnSaveTopic" class="btn btn-sm" type="button">💾 儲存修改</button>
+                  <div class="row-wrap">
+                    <button id="btnLearnFromTopic" class="btn btn-sm btn-soft" type="button" title="讓 AI 記住你修改這份腳本的口吻與用詞習慣">🧠 記住我的修改習慣</button>
+                    <button id="btnSaveTopic" class="btn btn-sm" type="button">💾 儲存修改</button>
+                  </div>
                 </div>
                 <div id="tdTitleCandidates" class="stack-sm"></div>
                 <div class="row-wrap">
@@ -263,15 +272,86 @@
                   <span id="recordTimerLabel" class="mono muted" style="font-size: 13px;">00:00</span>
                 </div>
 
-                <div id="voTtsBox" class="hidden row-wrap">
-                  <select id="ttsVoiceSelect" class="select" style="width: 180px;">
-                    <option value="Puck">Puck（活力男聲・推薦）</option>
-                    <option value="Orus">Orus（沉穩科技解說）</option>
-                    <option value="Fenrir">Fenrir（磁性低沉男聲）</option>
-                    <option value="Kore">Kore（清晰知性女聲）</option>
-                    <option value="Zephyr">Zephyr（輕快活潑女聲）</option>
-                  </select>
-                  <button id="btnGenTtsAudio" class="btn btn-primary" type="button">⚡ 一鍵 AI 生成旁白（Gemini TTS）</button>
+                <div id="voTtsBox" class="hidden stack-sm">
+                  <div class="row-wrap">
+                    <select id="ttsVoiceSelect" class="select" style="width: 195px;">
+                      <option value="Puck">Puck（活力男聲・推薦）</option>
+                      <option value="Orus">Orus（沉穩科技解說）</option>
+                      <option value="Fenrir">Fenrir（磁性低沉男聲）</option>
+                      <option value="Kore">Kore（清晰知性女聲）</option>
+                      <option value="Zephyr">Zephyr（輕快活潑女聲）</option>
+                    </select>
+                    <select id="ttsAccentSelect" class="select" style="flex: 1; min-width: 195px;">
+                      <option value="mandarin_natural" selected>自然標準普通話（清晰・無台灣腔）</option>
+                      <option value="mandarin_casual">年輕聊天普通話（大學生口吻）</option>
+                      <option value="mandarin_tech">科技評測普通話（俐落有節奏）</option>
+                      <option value="taiwan_casual">台灣自然口語</option>
+                      <option value="english_natural">自然美式英語</option>
+                    </select>
+                  </div>
+
+                  <div class="card stack-sm" style="background: var(--bg); padding: 10px;">
+                    <div class="row-between">
+                      <strong style="font-size: 12.5px;">選擇要配音的段落（可單段試配、避免長稿卡死）</strong>
+                      <label class="row-wrap muted" style="font-size: 12px; cursor: pointer;">
+                        <input id="chkTtsSelectAll" type="checkbox" checked />
+                        <span>全選</span>
+                      </label>
+                    </div>
+                    <div id="ttsSegmentList" class="stack-sm" style="max-height: 170px; overflow-y: auto;"></div>
+                  </div>
+
+                  <div class="row-wrap">
+                    <button id="btnGenTtsAudio" class="btn btn-primary" style="flex: 1;" type="button">⚡ 逐段生成勾選段落並無縫拼接（防卡死）</button>
+                    <button id="btnToggleVoiceClone" class="btn btn-soft" type="button">🎙️ 克隆我的聲音</button>
+                  </div>
+
+                  <div id="voiceClonePanel" class="hidden card stack-sm" style="background: var(--bg); border-style: dashed;">
+                    <div class="row-between">
+                      <strong style="font-size: 13px;">🧬 Gemini 3.8 Flash TTS 聲音克隆（Voice Replication）</strong>
+                      <button id="btnCloseVoiceClone" class="btn btn-sm" type="button">收合</button>
+                    </div>
+                    <div class="muted" style="font-size: 12px;">
+                      需提供同一位本人說話的 2 段乾淨錄音（自動轉為 24kHz mono WAV 上傳）：
+                    </div>
+                    <div class="card stack-sm" style="padding: 9px 11px;">
+                      <div class="row-between">
+                        <strong style="font-size: 12.5px;">1. 自然講話樣本（建議 10–30 秒）</strong>
+                        <span id="voiceSrcStatus" class="muted" style="font-size: 12px;">未錄製</span>
+                      </div>
+                      <div class="row-wrap">
+                        <button id="btnRecVoiceSrc" class="btn btn-sm btn-primary" type="button">● 錄製聲音樣本</button>
+                        <button id="btnStopVoiceSrc" class="btn btn-sm hidden" type="button">■ 停止</button>
+                        <label class="btn btn-sm" style="cursor: pointer;">
+                          上傳音檔
+                          <input id="voiceSrcFileInput" type="file" accept="audio/*" class="hidden" />
+                        </label>
+                      </div>
+                    </div>
+                    <div class="card stack-sm" style="padding: 9px 11px;">
+                      <div class="row-between">
+                        <strong style="font-size: 12.5px;">2. 授權聲明錄音（本人唸出以下句子）</strong>
+                        <span id="voiceConsentStatus" class="muted" style="font-size: 12px;">未錄製</span>
+                      </div>
+                      <div class="mono muted" style="font-size: 11.5px; background: var(--surface); padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);">
+                        "I am the owner of this voice and I consent to Google using this voice to create a synthetic voice model."
+                      </div>
+                      <div class="row-wrap">
+                        <button id="btnRecVoiceConsent" class="btn btn-sm btn-primary" type="button">● 錄製授權聲明</button>
+                        <button id="btnStopVoiceConsent" class="btn btn-sm hidden" type="button">■ 停止</button>
+                        <label class="btn btn-sm" style="cursor: pointer;">
+                          上傳音檔
+                          <input id="voiceConsentFileInput" type="file" accept="audio/*" class="hidden" />
+                        </label>
+                      </div>
+                    </div>
+                    <div class="row-wrap">
+                      <input id="voiceCloneNameInput" class="input" style="flex: 1;" value="我的專屬聲音" placeholder="顯示名稱" />
+                      <button id="btnCreateVoiceClone" class="btn btn-primary" type="button">🧬 一鍵克隆我的聲音（Gemini TTS）</button>
+                    </div>
+                    <div id="voiceCloneStatus" class="muted" style="font-size: 12px;"></div>
+                    <div id="clonedVoicesList" class="stack-sm"></div>
+                  </div>
                 </div>
 
                 <div id="voUploadBox" class="hidden">
@@ -411,6 +491,8 @@
                   </label>
                 </div>
 
+                <div id="draftConfigWarn" class="hidden card" style="background: var(--warning-soft); border-color: rgba(217, 119, 6, 0.35); padding: 10px 12px; font-size: 12px;"></div>
+
                 <button id="btnExportJianying" class="btn btn-primary" style="width: 100%; padding: 11px;" type="button">
                   🎬 一鍵生成剪映草稿
                 </button>
@@ -423,6 +505,14 @@
                     <button id="btnOpenDraftFolder" class="btn btn-sm" type="button">📂 重選草稿夾</button>
                     <button id="btnCopyPublishCopy" class="btn btn-sm" type="button">📋 複製標題與文案</button>
                   </div>
+                </div>
+
+                <div class="card stack-sm" style="background: var(--bg); padding: 12px;">
+                  <div class="row-between">
+                    <strong style="font-size: 13px;">📦 我的草稿存放箱（Drafts Archive）</strong>
+                    <span id="draftsCountBadge" class="badge">0</span>
+                  </div>
+                  <div id="draftsArchiveList" class="stack-sm" style="max-height: 220px; overflow-y: auto;"></div>
                 </div>
               </div>
             </div>
@@ -576,11 +666,105 @@
           </div>
         </section>
 
-        <!-- ==================== PAGE 6: 發佈與數據 (V3) ==================== -->
+        <!-- ==================== PAGE 6: Remotion 功能介紹動態動畫 ==================== -->
+        <section id="page-remotion" class="page-section hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">⑥ Remotion 功能介紹動態動畫</h1>
+              <p class="page-desc">適合講解工具功能、數據對比與程式碼演示：支援 AI 填數據、即時 60fps 預覽、免裝環境直接錄成動畫影片綁進分鏡，或匯出標準 Remotion .tsx 代碼</p>
+            </div>
+            <div class="row-wrap">
+              <select id="rmTopicSelect" class="select" style="width: 240px;"></select>
+              <button id="btnRmAiFill" class="btn btn-primary" type="button">✨ AI 根據目前選題自動填內容</button>
+            </div>
+          </div>
+
+          <div class="split-studio">
+            <!-- Left: Template & Content Editor -->
+            <div class="card stack-md">
+              <div class="stack-sm">
+                <strong style="font-size: 13px;">選擇動態動畫模板</strong>
+                <div class="chips" id="rmTemplateChips">
+                  <button class="chip active" data-rmtpl="steps">🧩 3步驟功能卡</button>
+                  <button class="chip" data-rmtpl="bars">📊 數據對比柱狀圖</button>
+                  <button class="chip" data-rmtpl="terminal">💻 終端機打字機</button>
+                  <button class="chip" data-rmtpl="compare">⚡ 痛點vs方案</button>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="stack-sm">
+                  <label style="font-weight: 600; font-size: 12.5px;">畫幅比例</label>
+                  <select id="rmRatioSelect" class="select">
+                    <option value="9:16">9:16 豎屏（抖音 / TikTok / Shorts）</option>
+                    <option value="16:9">16:9 橫屏（YouTube / B站）</option>
+                  </select>
+                </div>
+                <div class="stack-sm">
+                  <label style="font-weight: 600; font-size: 12.5px;">動畫時長</label>
+                  <select id="rmDurationSelect" class="select">
+                    <option value="4">4 秒（快節奏）</option>
+                    <option value="5" selected>5 秒（推薦標準）</option>
+                    <option value="7">7 秒（詳細講解）</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="stack-sm">
+                  <label style="font-weight: 600; font-size: 12.5px;">左上角標籤</label>
+                  <input id="rmBadgeInput" class="input" value="RONG STUDIO · 功能拆解" />
+                </div>
+                <div class="stack-sm">
+                  <label style="font-weight: 600; font-size: 12.5px;">主標題</label>
+                  <input id="rmTitleInput" class="input" value="3 步搞定自動化 AI 工作流" />
+                </div>
+              </div>
+
+              <div class="stack-sm">
+                <div class="row-between">
+                  <strong style="font-size: 13px;">內容條目（自動即時渲染到右側預覽）</strong>
+                  <button id="btnRmAddItem" class="btn btn-sm" type="button">+ 新增條目</button>
+                </div>
+                <div id="rmItemsEditor" class="stack-sm"></div>
+              </div>
+            </div>
+
+            <!-- Right: Live Canvas Preview + Recorder + TSX Export -->
+            <div class="stack-md">
+              <div class="card stack-sm">
+                <div class="row-between">
+                  <strong style="font-size: 13px;">即時 60fps 動畫預覽</strong>
+                  <button id="btnRmPlay" class="btn btn-sm btn-soft" type="button">▶ 播放預覽</button>
+                </div>
+                <div style="display:flex; justify-content:center; align-items:center; background:#090d16; border-radius:10px; padding:12px; border:1px solid var(--border);">
+                  <canvas id="rmCanvas" width="540" height="960" style="max-width:100%; max-height:430px; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.4);"></canvas>
+                </div>
+                <div class="row-wrap">
+                  <select id="rmTargetShotSelect" class="select" style="flex:1; min-width:140px;"></select>
+                  <button id="btnRmRecordBind" class="btn btn-primary" type="button">🎥 錄製成動畫短片並綁進分鏡</button>
+                  <button id="btnRmDownloadWebm" class="btn btn-soft" type="button">⬇ 下載 .webm</button>
+                </div>
+                <div id="rmRecordStatus" class="muted" style="font-size: 12px;"></div>
+              </div>
+
+              <details class="card stack-sm">
+                <summary style="cursor:pointer; font-weight:700; font-size:13px;">📋 匯出標準 Remotion React (.tsx) 程式碼</summary>
+                <div class="row-between" style="margin-top:8px;">
+                  <span class="muted" style="font-size:12px;">可貼入本機 Remotion 專案直接輸出 4K MP4</span>
+                  <button id="btnCopyRmTsx" class="btn btn-sm btn-soft" type="button">複製程式碼</button>
+                </div>
+                <textarea id="rmTsxCode" class="textarea mono" rows="10" readonly style="font-size:11.5px; margin-top:6px;"></textarea>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== PAGE 7: 發佈與數據 (V3) ==================== -->
         <section id="page-publish" class="page-section hidden">
           <div class="page-head">
             <div>
-              <h1 class="page-title">⑥ 多平台發佈與數據復盤（V3 擴充預留）</h1>
+              <h1 class="page-title">⑦ 多平台發佈與數據復盤（V3 擴充預留）</h1>
               <p class="page-desc">V1 專注跑通「找料 → 寫稿 → 錄音錄屏 → 剪映草稿」；發滿 10 條片後在此接入 4 大平台</p>
             </div>
             <button class="btn" disabled type="button">一鍵分發至草稿箱（V3 開放）</button>
@@ -677,6 +861,17 @@
         <textarea id="setPersonaPrompt" class="textarea" rows="3"></textarea>
       </div>
 
+      <div class="card stack-sm" style="background: var(--bg); padding: 11px;">
+        <div class="row-between">
+          <strong style="font-size: 13px;">🧠 我的創作記憶庫（AI 每次自動帶入）</strong>
+          <div class="row-wrap">
+            <span id="memoryExamplesCount" class="muted" style="font-size: 12px;">已記住 0 篇範文</span>
+            <button id="btnClearMemorySamples" class="btn btn-sm btn-danger" type="button">清空範例</button>
+          </div>
+        </div>
+        <textarea id="setMemoryRules" class="textarea" rows="3" placeholder="常用口頭禪、偏好的表達方式、絕對不要出現的詞、改稿習慣（也可以在選題頁點「🧠 記住我的修改習慣」讓 AI 自動總結寫入這裡）"></textarea>
+      </div>
+
       <div class="row-between" style="padding-top: 8px; border-top: 1px solid var(--border);">
         <div class="row-wrap">
           <button id="btnExportBackup" class="btn btn-sm" type="button">⬇ 匯出備份</button>
@@ -709,6 +904,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="storage.js"></script>
+  <script src="remotion.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
