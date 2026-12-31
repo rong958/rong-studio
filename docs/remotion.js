@@ -8,6 +8,40 @@ window.RongRemotion = (() => {
     return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
   };
 
+  const DEFAULT_THEME = {
+    name: "深海霓虹科技",
+    bg_start: "#0b1120",
+    bg_end: "#111c36",
+    card_bg: "#1e293b",
+    card_border: "#334155",
+    accent: "#22d3ee",
+    highlight: "#fde047",
+    text_primary: "#f8fafc",
+    text_muted: "#94a3b8",
+    grid_style: "tech_grid", // "tech_grid" | "dots" | "clean"
+    corner_radius: 16,
+  };
+
+  function resolveTheme(cfg) {
+    const t = cfg?.theme && typeof cfg.theme === "object" ? cfg.theme : {};
+    return { ...DEFAULT_THEME, ...t };
+  }
+
+  function hexToRgba(hex, alpha = 1) {
+    const raw = String(hex || "").trim().replace(/^#/, "");
+    let full = raw;
+    if (/^[0-9a-fA-F]{3}$/.test(raw)) {
+      full = raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2];
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(full)) {
+      return `rgba(34, 211, 238, ${alpha})`;
+    }
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -40,56 +74,70 @@ window.RongRemotion = (() => {
     return lines;
   }
 
-  function drawBackground(ctx, W, H, accent) {
+  function drawBackground(ctx, W, H, theme) {
     const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, "#0b1120");
-    grad.addColorStop(1, "#111c36");
+    grad.addColorStop(0, theme.bg_start || "#0b1120");
+    grad.addColorStop(1, theme.bg_end || "#111c36");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-    ctx.lineWidth = 1;
     const step = Math.round(Math.min(W, H) / 14);
-    for (let x = 0; x < W; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    for (let y = 0; y < H; y += step) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
+    const gridStyle = theme.grid_style || "tech_grid";
+    if (gridStyle === "tech_grid") {
+      ctx.strokeStyle = hexToRgba(theme.text_muted, 0.14);
+      ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      for (let y = 0; y < H; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+    } else if (gridStyle === "dots") {
+      ctx.fillStyle = hexToRgba(theme.text_muted, 0.22);
+      for (let x = Math.round(step / 2); x < W; x += step) {
+        for (let y = Math.round(step / 2); y < H; y += step) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
 
     const rad = ctx.createRadialGradient(W * 0.8, H * 0.2, 10, W * 0.8, H * 0.2, Math.max(W, H) * 0.55);
-    rad.addColorStop(0, accent === "cyan" ? "rgba(6, 182, 212, 0.22)" : "rgba(59, 130, 246, 0.22)");
+    rad.addColorStop(0, hexToRgba(theme.accent, 0.2));
     rad.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = rad;
     ctx.fillRect(0, 0, W, H);
   }
 
   function renderFrame(ctx, W, H, cfg, progress) {
+    const theme = resolveTheme(cfg);
+    const radius = Math.max(4, Math.min(32, Number(theme.corner_radius || 16)));
     const isPortrait = H > W;
     const pad = Math.round(Math.min(W, H) * 0.075);
-    drawBackground(ctx, W, H, "cyan");
+    drawBackground(ctx, W, H, theme);
 
     const titleAlpha = easeOutCubic(progress / 0.16);
     const titleY = pad + (1 - titleAlpha) * 24;
     ctx.save();
     ctx.globalAlpha = titleAlpha;
 
-    ctx.fillStyle = "rgba(6, 182, 212, 0.18)";
+    ctx.fillStyle = hexToRgba(theme.accent, 0.18);
     const badgeText = cfg.badge || "RONG STUDIO · AI 實測";
     ctx.font = `700 ${isPortrait ? 15 : 16}px 'Segoe UI', 'Microsoft JhengHei', sans-serif`;
     const bw = Math.min(W - pad * 2, ctx.measureText(badgeText).width + 32);
-    roundRect(ctx, pad, titleY, bw, 32, 16);
+    roundRect(ctx, pad, titleY, bw, 32, Math.min(radius, 16));
     ctx.fill();
-    ctx.fillStyle = "#22d3ee";
+    ctx.fillStyle = theme.accent;
     ctx.fillText(badgeText, pad + 16, titleY + 21);
 
-    ctx.fillStyle = "#f8fafc";
+    ctx.fillStyle = theme.text_primary;
     const titleSize = isPortrait ? 32 : 36;
     ctx.font = `800 ${titleSize}px 'Segoe UI', 'Microsoft JhengHei', sans-serif`;
     const titleLines = wrapLines(ctx, cfg.title || "AI 功能實測對比", W - pad * 2);
@@ -111,7 +159,7 @@ window.RongRemotion = (() => {
       const count = Math.min(items.length, 4);
       const gap = 18;
       const barH = Math.min(115, (contentH - gap * (count - 1)) / count);
-      const colors = ["#64748b", "#3b82f6", "#06b6d4", "#10b981"];
+      const colors = [theme.text_muted, theme.card_border, theme.accent, theme.highlight];
       for (let i = 0; i < count; i++) {
         const it = items[i];
         const t = easeOutCubic((progress - 0.14 - i * 0.14) / 0.35);
@@ -120,26 +168,29 @@ window.RongRemotion = (() => {
 
         ctx.save();
         ctx.globalAlpha = Math.min(1, t * 1.6);
-        ctx.fillStyle = "rgba(255,255,255,0.05)";
-        roundRect(ctx, pad, y, contentW, barH, 14);
+        ctx.fillStyle = hexToRgba(theme.card_bg, 0.82);
+        ctx.strokeStyle = hexToRgba(theme.card_border, 0.6);
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, pad, y, contentW, barH, radius);
         ctx.fill();
+        ctx.stroke();
 
         const fillW = Math.max(20, (contentW - 24) * (pct / 100) * t);
         ctx.fillStyle = colors[i % colors.length];
-        roundRect(ctx, pad + 12, y + barH - 24, fillW, 14, 7);
+        roundRect(ctx, pad + 12, y + barH - 24, fillW, 14, Math.min(radius, 7));
         ctx.fill();
 
-        ctx.fillStyle = "#f1f5f9";
+        ctx.fillStyle = theme.text_primary;
         ctx.font = `700 ${isPortrait ? 20 : 21}px 'Segoe UI', 'Microsoft JhengHei', sans-serif`;
         ctx.fillText((it.label || "").slice(0, 18), pad + 16, y + 32);
 
-        ctx.fillStyle = "#fde047";
+        ctx.fillStyle = theme.highlight;
         ctx.font = `800 ${isPortrait ? 20 : 22}px ui-monospace, Consolas, monospace`;
         const valText = it.value || `${Math.round(pct * t)}%`;
         const vw = ctx.measureText(valText).width;
         ctx.fillText(valText, pad + contentW - vw - 16, y + 32);
 
-        ctx.fillStyle = "#94a3b8";
+        ctx.fillStyle = theme.text_muted;
         ctx.font = "500 14px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
         ctx.fillText((it.desc || "").slice(0, 34), pad + 16, y + 58);
         ctx.restore();
@@ -152,10 +203,10 @@ window.RongRemotion = (() => {
       ctx.scale(0.92 + 0.08 * tIn, 0.92 + 0.08 * tIn);
       ctx.translate(-W / 2, -(contentTop + termH / 2));
 
-      ctx.fillStyle = "#090d16";
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.fillStyle = hexToRgba(theme.card_bg, 0.96);
+      ctx.strokeStyle = hexToRgba(theme.accent, 0.65);
       ctx.lineWidth = 2;
-      roundRect(ctx, pad, contentTop, contentW, termH, 16);
+      roundRect(ctx, pad, contentTop, contentW, termH, radius);
       ctx.fill();
       ctx.stroke();
 
@@ -165,7 +216,7 @@ window.RongRemotion = (() => {
         ctx.arc(pad + 24 + idx * 20, contentTop + 24, 6, 0, Math.PI * 2);
         ctx.fill();
       });
-      ctx.fillStyle = "#64748b";
+      ctx.fillStyle = theme.text_muted;
       ctx.font = "600 13px ui-monospace, Consolas, monospace";
       ctx.fillText("rong-studio — bash", pad + 92, contentTop + 28);
 
@@ -181,7 +232,7 @@ window.RongRemotion = (() => {
         if (budget <= 0) break;
         const shown = ln.text.slice(0, budget);
         budget -= ln.text.length;
-        ctx.fillStyle = ln.type === "cmd" ? "#38bdf8" : "#34d399";
+        ctx.fillStyle = ln.type === "cmd" ? theme.accent : theme.highlight;
         ctx.font = `600 ${isPortrait ? 17 : 18}px ui-monospace, Consolas, 'Microsoft JhengHei', monospace`;
         const wrapped = wrapLines(ctx, shown, contentW - 44);
         for (const wln of wrapped) {
@@ -199,8 +250,8 @@ window.RongRemotion = (() => {
       const right = items[1] || { label: "AI 自動化方案", value: "5 分鐘", desc: "一鍵生成腳本、配音、動態圖表與剪映草稿" };
 
       const panels = [
-        { data: left, x: pad, y: contentTop, border: "#ef4444", bg: "rgba(239,68,68,0.12)", tag: "❌ 痛點對比", accent: "#f87171", delay: 0.12 },
-        { data: right, x: cols === 2 ? pad + cardW + 20 : pad, y: cols === 2 ? contentTop : contentTop + cardH + 20, border: "#10b981", bg: "rgba(16,185,129,0.14)", tag: "✅ AI 方案", accent: "#34d399", delay: 0.36 },
+        { data: left, x: pad, y: contentTop, border: "#ef4444", bg: hexToRgba(theme.card_bg, 0.86), tag: "❌ 痛點對比", accent: "#f87171", delay: 0.12 },
+        { data: right, x: cols === 2 ? pad + cardW + 20 : pad, y: cols === 2 ? contentTop : contentTop + cardH + 20, border: theme.accent, bg: hexToRgba(theme.card_bg, 0.86), tag: "✅ AI 方案", accent: theme.accent, delay: 0.36 },
       ];
 
       for (const p of panels) {
@@ -211,7 +262,7 @@ window.RongRemotion = (() => {
         ctx.fillStyle = p.bg;
         ctx.strokeStyle = p.border;
         ctx.lineWidth = 2.5;
-        roundRect(ctx, p.x, p.y + lift, cardW, cardH, 18);
+        roundRect(ctx, p.x, p.y + lift, cardW, cardH, radius);
         ctx.fill();
         ctx.stroke();
 
@@ -219,15 +270,15 @@ window.RongRemotion = (() => {
         ctx.font = "800 17px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
         ctx.fillText(p.tag, p.x + 22, p.y + lift + 40);
 
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = theme.text_primary;
         ctx.font = "800 24px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
         ctx.fillText((p.data.label || "").slice(0, 14), p.x + 22, p.y + lift + 82);
 
-        ctx.fillStyle = "#fde047";
+        ctx.fillStyle = theme.highlight;
         ctx.font = "900 36px ui-monospace, Consolas, sans-serif";
         ctx.fillText(p.data.value || "", p.x + 22, p.y + lift + 132);
 
-        ctx.fillStyle = "#cbd5e1";
+        ctx.fillStyle = theme.text_muted;
         ctx.font = "500 16px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
         wrapLines(ctx, p.data.desc || "", cardW - 44).slice(0, 4).forEach((ln, idx) => {
           ctx.fillText(ln, p.x + 22, p.y + lift + 174 + idx * 25);
@@ -250,24 +301,24 @@ window.RongRemotion = (() => {
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, t));
         const lift = (1 - Math.min(1, t)) * 28;
-        ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
-        ctx.strokeStyle = i === count - 1 ? "#22d3ee" : "rgba(148, 163, 184, 0.32)";
+        ctx.fillStyle = hexToRgba(theme.card_bg, 0.88);
+        ctx.strokeStyle = i === count - 1 ? theme.accent : hexToRgba(theme.card_border, 0.75);
         ctx.lineWidth = i === count - 1 ? 3 : 1.5;
-        roundRect(ctx, x, y + lift, cardW, cardH, 16);
+        roundRect(ctx, x, y + lift, cardW, cardH, radius);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = "#22d3ee";
+        ctx.fillStyle = theme.accent;
         ctx.font = "800 16px ui-monospace, Consolas, sans-serif";
         ctx.fillText(`0${i + 1} · ${it.value || "FEATURE"}`, x + 18, y + lift + 36);
 
-        ctx.fillStyle = "#f8fafc";
+        ctx.fillStyle = theme.text_primary;
         ctx.font = "800 22px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
         wrapLines(ctx, it.label || "", cardW - 36).slice(0, 2).forEach((ln, li) => {
           ctx.fillText(ln, x + 18, y + lift + 72 + li * 28);
         });
 
-        ctx.fillStyle = "#94a3b8";
+        ctx.fillStyle = theme.text_muted;
         ctx.font = "500 15px 'Segoe UI', 'Microsoft JhengHei', sans-serif";
         wrapLines(ctx, it.desc || "", cardW - 36).slice(0, 3).forEach((ln, li) => {
           ctx.fillText(ln, x + 18, y + lift + 128 + li * 22);
@@ -278,9 +329,13 @@ window.RongRemotion = (() => {
   }
 
   function generateRemotionTsx(cfg) {
+    const theme = resolveTheme(cfg);
+    const radius = Math.max(4, Math.min(32, Number(theme.corner_radius || 16)));
     const jsonItems = JSON.stringify(cfg.items || [], null, 2);
     return `import React from 'react';
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+
+const THEME = ${JSON.stringify(theme, null, 2)};
 
 const DATA = {
   badge: ${JSON.stringify(cfg.badge || "RONG STUDIO · AI 實測")},
@@ -295,9 +350,9 @@ export const RongFeatureScene: React.FC = () => {
   const titleOpacity = interpolate(frame, [0, 20], [0, 1], { extrapolateRight: 'clamp' });
 
   return (
-    <AbsoluteFill style={{ background: 'linear-gradient(135deg, #0b1120, #111c36)', padding: 64, color: '#f8fafc', fontFamily: 'sans-serif' }}>
+    <AbsoluteFill style={{ background: \`linear-gradient(135deg, \${THEME.bg_start}, \${THEME.bg_end})\`, padding: 64, color: THEME.text_primary, fontFamily: 'sans-serif' }}>
       <div style={{ opacity: titleOpacity }}>
-        <span style={{ background: 'rgba(6,182,212,0.18)', color: '#22d3ee', padding: '6px 16px', borderRadius: 999, fontWeight: 700, fontSize: 20 }}>
+        <span style={{ background: '${hexToRgba(theme.accent, 0.18)}', color: THEME.accent, padding: '6px 16px', borderRadius: 999, fontWeight: 700, fontSize: 20 }}>
           {DATA.badge}
         </span>
         <h1 style={{ fontSize: 54, fontWeight: 800, marginTop: 20 }}>{DATA.title}</h1>
@@ -309,14 +364,14 @@ export const RongFeatureScene: React.FC = () => {
             <div key={idx} style={{
               transform: \`translateY(\${(1 - s) * 40}px) scale(\${0.95 + 0.05 * s})\`,
               opacity: s,
-              background: 'rgba(30,41,59,0.85)',
-              border: '2px solid rgba(34,211,238,0.35)',
-              borderRadius: 20,
+              background: THEME.card_bg,
+              border: \`2px solid \${THEME.accent}\`,
+              borderRadius: ${radius},
               padding: 28,
             }}>
-              <div style={{ color: '#22d3ee', fontWeight: 800, fontSize: 22 }}>0{idx + 1} · {item.value}</div>
-              <div style={{ fontSize: 34, fontWeight: 800, marginTop: 8 }}>{item.label}</div>
-              <div style={{ color: '#94a3b8', fontSize: 24, marginTop: 8 }}>{item.desc}</div>
+              <div style={{ color: THEME.accent, fontWeight: 800, fontSize: 22 }}>0{idx + 1} · {item.value}</div>
+              <div style={{ color: THEME.text_primary, fontSize: 34, fontWeight: 800, marginTop: 8 }}>{item.label}</div>
+              <div style={{ color: THEME.text_muted, fontSize: 24, marginTop: 8 }}>{item.desc}</div>
             </div>
           );
         })}

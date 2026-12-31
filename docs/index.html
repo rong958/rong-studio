@@ -193,6 +193,7 @@
                     <span id="tdDurationEst" class="muted mono" style="font-size: 12px;">預估 01:20</span>
                     <button id="btnConciseScript" class="btn btn-sm" type="button">✨ 精簡口語化</button>
                     <button id="btnRewriteHook" class="btn btn-sm" type="button">✨ 重寫開頭鉤子</button>
+                    <button id="btnClearScript" class="btn btn-sm btn-danger" type="button">🗑️ 清空腳本</button>
                   </div>
                 </div>
                 <textarea id="tdScriptInput" class="textarea" rows="7" placeholder="點上方「✨ AI 一鍵整理腳本」由 Gemini 直接生成，或手寫逐字稿..."></textarea>
@@ -222,7 +223,7 @@
 
               <div class="row-between" style="padding-top: 8px; border-top: 1px dashed var(--border);">
                 <a id="tdSourceLink" href="#" target="_blank" rel="noopener" class="muted" style="font-size: 12px;">查看原始參考連結 ↗</a>
-                <button id="btnDeleteTopic" class="btn btn-sm btn-danger" type="button">刪除選題</button>
+                <button id="btnDeleteTopic" class="btn btn-sm btn-danger" type="button">🗑️ 刪除整個選題</button>
               </div>
             </div>
           </div>
@@ -689,6 +690,54 @@
                   <button class="chip" data-rmtpl="bars">📊 數據對比柱狀圖</button>
                   <button class="chip" data-rmtpl="terminal">💻 終端機打字機</button>
                   <button class="chip" data-rmtpl="compare">⚡ 痛點vs方案</button>
+                </div>
+              </div>
+
+              <div class="card stack-sm" style="background: var(--bg); padding: 10px;">
+                <div class="row-between">
+                  <strong style="font-size: 12.5px;">🎨 動畫視覺風格（可 AI 看圖識別同款）</strong>
+                  <div class="row-wrap" style="gap: 6px;">
+                    <label class="btn btn-sm btn-soft" style="cursor:pointer;">
+                      ✨ 上傳截圖 AI 識別風格
+                      <input id="rmStyleExtractInput" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <button id="btnRmNewStyle" class="btn btn-sm" type="button">+ 新增風格</button>
+                  </div>
+                </div>
+                <div id="rmStyleChips" class="chips"></div>
+                <div id="rmStyleStatus" class="muted" style="font-size: 12px;"></div>
+                <div class="row-wrap" style="gap: 8px;">
+                  <input id="rmStyleName" class="input" style="flex:1; min-width:130px; padding:5px 8px;" placeholder="風格名稱" />
+                  <select id="rmStyleGrid" class="select" style="width:118px; padding:5px 8px;">
+                    <option value="tech_grid">科技網格</option>
+                    <option value="dots">點陣質感</option>
+                    <option value="clean">純淨漸層</option>
+                  </select>
+                  <select id="rmStyleRadius" class="select" style="width:108px; padding:5px 8px;">
+                    <option value="8">小圓角 8px</option>
+                    <option value="16">標準 16px</option>
+                    <option value="24">大圓角 24px</option>
+                  </select>
+                </div>
+                <div class="row-wrap" style="gap: 10px; font-size: 11.5px;">
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">背景1</span><input id="rmColBgStart" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">背景2</span><input id="rmColBgEnd" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">卡片</span><input id="rmColCardBg" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">邊框</span><input id="rmColCardBorder" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">主強調</span><input id="rmColAccent" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">數據亮色</span><input id="rmColHighlight" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">主文字</span><input id="rmColText" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                  <label class="row-wrap" style="gap:4px;"><span class="muted">副文字</span><input id="rmColMuted" type="color" style="width:26px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px; cursor:pointer;" /></label>
+                </div>
+                <div class="row-between" style="gap: 8px;">
+                  <div class="row-wrap" style="gap: 8px;">
+                    <img id="rmStyleRefThumb" class="hidden" style="height:32px; border-radius:4px; border:1px solid var(--border); cursor:pointer;" alt="參考截圖" title="點擊放大檢視參考截圖" />
+                    <span id="rmStyleRefLabel" class="muted hidden" style="font-size:11px;">已參考截圖</span>
+                  </div>
+                  <div class="row-wrap" style="gap: 6px;">
+                    <button id="btnRmSaveStyle" class="btn btn-sm btn-soft" type="button">💾 儲存風格</button>
+                    <button id="btnRmDelStyle" class="btn btn-sm btn-danger" type="button">🗑️ 刪除風格</button>
+                  </div>
                 </div>
               </div>
 

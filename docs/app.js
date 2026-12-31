@@ -51,6 +51,8 @@
     ttsTopicId: null,
     voiceCloneBlobs: { source: null, consent: null },
     voiceCloneRecorder: null,
+    remotionStyles: [],
+    activeRemotionStyleId: "rm_style_neon",
     remotionCfg: {
       template: "steps",
       ratio: "9:16",
@@ -66,17 +68,80 @@
     rmRafId: null,
   };
 
+  const DEFAULT_REMOTION_STYLES = [
+    {
+      id: "rm_style_neon",
+      name: "🌌 深海霓虹科技",
+      bg_start: "#0b1120",
+      bg_end: "#111c36",
+      card_bg: "#1e293b",
+      card_border: "#334155",
+      accent: "#22d3ee",
+      highlight: "#fde047",
+      text_primary: "#f8fafc",
+      text_muted: "#94a3b8",
+      grid_style: "tech_grid",
+      corner_radius: 16,
+      ref_image: "",
+    },
+    {
+      id: "rm_style_apple",
+      name: "☀️ 極簡蘋果白",
+      bg_start: "#f8fafc",
+      bg_end: "#e2e8f0",
+      card_bg: "#ffffff",
+      card_border: "#cbd5e1",
+      accent: "#2563eb",
+      highlight: "#d97706",
+      text_primary: "#0f172a",
+      text_muted: "#64748b",
+      grid_style: "dots",
+      corner_radius: 20,
+      ref_image: "",
+    },
+    {
+      id: "rm_style_cyber_red",
+      name: "🔥 賽博紅金衝擊",
+      bg_start: "#140910",
+      bg_end: "#240d1b",
+      card_bg: "#261321",
+      card_border: "#4c1d3d",
+      accent: "#f43f5e",
+      highlight: "#fbbf24",
+      text_primary: "#fff1f2",
+      text_muted: "#fda4af",
+      grid_style: "tech_grid",
+      corner_radius: 12,
+      ref_image: "",
+    },
+    {
+      id: "rm_style_warm_note",
+      name: "📒 暖系筆記紙",
+      bg_start: "#fffbeb",
+      bg_end: "#fef3c7",
+      card_bg: "#ffffff",
+      card_border: "#fcd34d",
+      accent: "#ea580c",
+      highlight: "#059669",
+      text_primary: "#1c1917",
+      text_muted: "#78716c",
+      grid_style: "dots",
+      corner_radius: 16,
+      ref_image: "",
+    },
+  ];
+
   const ACCENT_PROMPTS = {
     mandarin_natural:
-      "請使用自然清晰、標準流暢的普通話（不要帶明顯台灣腔或過度播音腔），語速適中、自然有節奏地朗讀以下內容，只朗讀文字本身不要額外加詞：\n",
+      "Speak in clear, natural standard Mainland Mandarin Chinese with a steady conversational creator pace, without Taiwanese accent.",
     mandarin_casual:
-      "請使用自然輕鬆、像年輕大學生跟朋友聊天的標準普通話（不要帶明顯台灣腔），語氣真誠有活力，只朗讀文字本身不要額外加詞：\n",
+      "Speak in natural, friendly, youthful Mainland Mandarin Chinese like a college student chatting with friends, without Taiwanese accent.",
     mandarin_tech:
-      "請使用俐落專業、節奏明快的科技評測標準普通話（不要帶明顯台灣腔），重點字詞略有強調，只朗讀文字本身不要額外加詞：\n",
+      "Speak in crisp, energetic tech-review standard Mainland Mandarin Chinese with clear emphasis on key terms, without Taiwanese accent.",
     taiwan_casual:
-      "請用自然親切、像大學生分享好物的台灣口語中文朗讀以下旁白，只朗讀文字本身不要額外加詞：\n",
+      "Speak in natural, warm, conversational Taiwanese Mandarin Chinese.",
     english_natural:
-      "Read the following script in a clear, natural, engaging American English creator voice. Output only the spoken script:\n",
+      "Speak in clear, natural, engaging American English creator tone.",
   };
 
   const PRESET_VOICES = [
@@ -268,6 +333,8 @@
       memory: state.memory,
       clonedVoices: state.clonedVoices,
       remotionCfg: state.remotionCfg,
+      remotionStyles: state.remotionStyles,
+      activeRemotionStyleId: state.activeRemotionStyleId,
     };
     try {
       if (window.RongWeb) {
@@ -301,6 +368,10 @@
         if (parsed.remotionCfg && typeof parsed.remotionCfg === "object") {
           state.remotionCfg = { ...state.remotionCfg, ...parsed.remotionCfg };
         }
+        state.remotionStyles = Array.isArray(parsed.remotionStyles) && parsed.remotionStyles.length
+          ? parsed.remotionStyles
+          : structuredClone(DEFAULT_REMOTION_STYLES);
+        state.activeRemotionStyleId = parsed.activeRemotionStyleId || state.remotionStyles[0].id;
         migrateDeprecatedModels();
         return;
       }
@@ -308,6 +379,8 @@
     state.radarItems = structuredClone(DEFAULT_DATA.radarItems);
     state.topics = structuredClone(DEFAULT_DATA.topics);
     state.styles = structuredClone(DEFAULT_STYLES);
+    state.remotionStyles = structuredClone(DEFAULT_REMOTION_STYLES);
+    state.activeRemotionStyleId = state.remotionStyles[0].id;
     state.activeStyleId = state.styles[0].id;
     state.selectedStyleId = state.activeStyleId;
   }
@@ -693,20 +766,48 @@
       list
         .map(
           (t) => `
-      <button type="button" class="topic-item ${cur && cur.id === t.id ? "active" : ""}" data-select-topic="${escapeHtml(t.id)}">
-        <div class="row-between" style="font-size: 11.5px;">
+      <div class="topic-item ${cur && cur.id === t.id ? "active" : ""}" role="button" tabindex="0" data-select-topic="${escapeHtml(t.id)}">
+        <div class="row-between" style="font-size: 11.5px; gap: 6px;">
           <span class="muted mono">${escapeHtml(t.source || "自訂")}</span>
-          <span class="pill ${t.status === "draft_exported" ? "pill-success" : ""}">${statusLabel(t.status)}</span>
+          <div class="row-wrap" style="gap: 4px;">
+            <span class="pill ${t.status === "draft_exported" ? "pill-success" : ""}">${statusLabel(t.status)}</span>
+            <button type="button" class="btn btn-sm btn-danger" data-del-topic="${escapeHtml(t.id)}" title="刪除此選題與腳本" style="padding: 2px 6px; font-size: 11px; line-height: 1.2;">🗑️</button>
+          </div>
         </div>
         <div class="topic-item-title">${escapeHtml(t.title)}</div>
-      </button>`
+      </div>`
         )
         .join("") || `<div class="muted" style="text-align:center; padding: 20px; font-size: 12.5px;">暫無選題</div>`;
 
-    container.querySelectorAll("[data-select-topic]").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        state.selectedTopicId = btn.dataset.selectTopic;
+    container.querySelectorAll("[data-select-topic]").forEach((el) => {
+      el.addEventListener("click", () => {
+        state.selectedTopicId = el.dataset.selectTopic;
         renderTopics();
+      });
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          state.selectedTopicId = el.dataset.selectTopic;
+          renderTopics();
+        }
+      });
+    });
+
+    container.querySelectorAll("[data-del-topic]").forEach((btn) =>
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const delId = btn.dataset.delTopic;
+        state.topics = state.topics.filter((t) => t.id !== delId);
+        if (state.selectedTopicId === delId) {
+          state.selectedTopicId = state.topics[0]?.id || null;
+        }
+        if (state.ttsTopicId === delId) {
+          state.ttsTopicId = null;
+          state.ttsSegments = [];
+        }
+        await saveState();
+        renderTopics();
+        toast("已刪除該選題與腳本");
       })
     );
 
@@ -1414,27 +1515,39 @@
   async function synthesizeSingleTtsSegment(text, voiceName, accentKey) {
     const key = requireApiKey();
     if (!key) throw new Error("尚未設定 Gemini API Key");
-    const prefix = ACCENT_PROMPTS[accentKey] || ACCENT_PROMPTS.mandarin_natural;
+    const cleanText = String(text || "").replace(/【[^】]*】/g, "").trim();
+    if (!cleanText) throw new Error("段落文字為空，無可配音內容");
+    const styleDesc = ACCENT_PROMPTS[accentKey] || ACCENT_PROMPTS.mandarin_natural;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(key)}`;
+    const generationConfig = {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+    };
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 45000);
-    try {
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `${prefix}${text}` }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-            },
-          }),
-        }
-      );
+    const sendTtsRequest = async (withSpeechMeta) => {
+      const part = withSpeechMeta
+        ? { text: cleanText, speechMetadata: { style: styleDesc, speaker: voiceName } }
+        : { text: cleanText };
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [part] }],
+          generationConfig,
+        }),
+      });
       const data = await resp.json();
+      return { resp, data };
+    };
+
+    try {
+      let { resp, data } = await sendTtsRequest(true);
+      if (resp.status === 400) {
+        ({ resp, data } = await sendTtsRequest(false));
+      }
       if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
 
       let audioInline = null;
@@ -1656,6 +1769,122 @@
   }
 
   // ==================== Page 6: Remotion Feature-Explainer Studio ====================
+  function sanitizeHex(val, fallback) {
+    const s = String(val || "").trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+      return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+    }
+    return fallback;
+  }
+
+  function getActiveRemotionStyle() {
+    if (!Array.isArray(state.remotionStyles) || !state.remotionStyles.length) {
+      state.remotionStyles = structuredClone(DEFAULT_REMOTION_STYLES);
+    }
+    return (
+      state.remotionStyles.find((s) => s.id === state.activeRemotionStyleId) ||
+      state.remotionStyles[0]
+    );
+  }
+
+  function getRemotionRenderCfg() {
+    return { ...state.remotionCfg, theme: getActiveRemotionStyle() };
+  }
+
+  function renderRemotionStylesUI() {
+    const chipsBox = $("rmStyleChips");
+    if (!chipsBox) return;
+    const active = getActiveRemotionStyle();
+    state.activeRemotionStyleId = active.id;
+
+    chipsBox.innerHTML = state.remotionStyles
+      .map(
+        (s) =>
+          `<button type="button" class="chip ${s.id === active.id ? "active" : ""}" data-rmstyle="${escapeHtml(s.id)}">${escapeHtml(s.name)}</button>`
+      )
+      .join("");
+
+    chipsBox.querySelectorAll("[data-rmstyle]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        state.activeRemotionStyleId = btn.dataset.rmstyle;
+        await saveState();
+        renderRemotionStylesUI();
+        if ($("rmTsxCode") && window.RongRemotion) {
+          $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+        }
+        playRemotionPreview();
+      })
+    );
+
+    if ($("rmStyleName")) $("rmStyleName").value = active.name || "";
+    if ($("rmStyleGrid")) $("rmStyleGrid").value = active.grid_style || "tech_grid";
+    if ($("rmStyleRadius")) $("rmStyleRadius").value = String(active.corner_radius || 16);
+    if ($("rmColBgStart")) $("rmColBgStart").value = sanitizeHex(active.bg_start, "#0b1120");
+    if ($("rmColBgEnd")) $("rmColBgEnd").value = sanitizeHex(active.bg_end, "#111c36");
+    if ($("rmColCardBg")) $("rmColCardBg").value = sanitizeHex(active.card_bg, "#1e293b");
+    if ($("rmColCardBorder")) $("rmColCardBorder").value = sanitizeHex(active.card_border, "#334155");
+    if ($("rmColAccent")) $("rmColAccent").value = sanitizeHex(active.accent, "#22d3ee");
+    if ($("rmColHighlight")) $("rmColHighlight").value = sanitizeHex(active.highlight, "#fde047");
+    if ($("rmColText")) $("rmColText").value = sanitizeHex(active.text_primary, "#f8fafc");
+    if ($("rmColMuted")) $("rmColMuted").value = sanitizeHex(active.text_muted, "#94a3b8");
+
+    const thumb = $("rmStyleRefThumb");
+    const lbl = $("rmStyleRefLabel");
+    if (thumb && lbl) {
+      if (active.ref_image) {
+        thumb.src = active.ref_image;
+        thumb.classList.remove("hidden");
+        lbl.classList.remove("hidden");
+      } else {
+        thumb.src = "";
+        thumb.classList.add("hidden");
+        lbl.classList.add("hidden");
+      }
+    }
+  }
+
+  async function extractRemotionStyleFromImage(dataUrl) {
+    const status = $("rmStyleStatus");
+    if (status) status.textContent = "✨ AI 正在分析截圖配色、網格與圓角風格...";
+    try {
+      const prompt =
+        "你是專業 UI 動態圖表視覺總監。請仔細觀察這張參考截圖／動畫畫面，萃取出最適合套用到 Remotion 動態圖表模板的色彩系統與版型質感。\n" +
+        "非常重要：text_primary 必須與 bg_start、card_bg 保持高對比可讀性（淺色背景配深色文字，深色背景配淺色文字）。\n" +
+        "嚴格回傳純 JSON，格式如下：\n" +
+        '{"name":"簡短中文風格名(4-10字)","bg_start":"#RRGGBB","bg_end":"#RRGGBB","card_bg":"#RRGGBB","card_border":"#RRGGBB","accent":"#RRGGBB","highlight":"#RRGGBB","text_primary":"#RRGGBB","text_muted":"#RRGGBB","grid_style":"tech_grid","corner_radius":16}\n' +
+        '其中 grid_style 只能是 "tech_grid"、"dots"、"clean" 三選一，corner_radius 建議為 8、16 或 24。';
+      const parsed = await callGeminiVisionJson(prompt, dataUrl);
+      const gridVal = ["tech_grid", "dots", "clean"].includes(parsed.grid_style) ? parsed.grid_style : "tech_grid";
+      const radiusVal = [8, 16, 24].includes(Number(parsed.corner_radius)) ? Number(parsed.corner_radius) : 16;
+      const newStyle = {
+        id: "rm_style_" + Date.now(),
+        name: String(parsed.name || "✨ AI 識別風格").slice(0, 18),
+        bg_start: sanitizeHex(parsed.bg_start, "#0b1120"),
+        bg_end: sanitizeHex(parsed.bg_end, "#111c36"),
+        card_bg: sanitizeHex(parsed.card_bg, "#1e293b"),
+        card_border: sanitizeHex(parsed.card_border, "#334155"),
+        accent: sanitizeHex(parsed.accent, "#22d3ee"),
+        highlight: sanitizeHex(parsed.highlight, "#fde047"),
+        text_primary: sanitizeHex(parsed.text_primary, "#f8fafc"),
+        text_muted: sanitizeHex(parsed.text_muted, "#94a3b8"),
+        grid_style: gridVal,
+        corner_radius: radiusVal,
+        ref_image: dataUrl,
+      };
+      state.remotionStyles.unshift(newStyle);
+      state.activeRemotionStyleId = newStyle.id;
+      await saveState();
+      renderRemotionPage();
+      playRemotionPreview();
+      if (status) status.textContent = `✓ 已識別並新增風格「${newStyle.name}」，可隨時微調顏色或儲存！`;
+      toast(`✓ AI 已識別同款風格「${newStyle.name}」！`);
+    } catch (e) {
+      if (status) status.textContent = `❌ AI 識別失敗：${e.message}`;
+      toast("AI 風格識別失敗：" + e.message);
+    }
+  }
+
   function renderRemotionPage() {
     const topicSel = $("rmTopicSelect");
     const shotSel = $("rmTargetShotSelect");
@@ -1694,10 +1923,11 @@
       }
     }
 
+    renderRemotionStylesUI();
     renderRemotionItemsEditor();
     drawRemotionStaticPreview(0.95);
     if ($("rmTsxCode") && window.RongRemotion) {
-      $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(cfg);
+      $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
     }
   }
 
@@ -1733,7 +1963,7 @@
         saveState();
         drawRemotionStaticPreview(0.95);
         if ($("rmTsxCode") && window.RongRemotion) {
-          $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(state.remotionCfg);
+          $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
         }
       })
     );
@@ -1743,6 +1973,9 @@
         saveState();
         renderRemotionItemsEditor();
         drawRemotionStaticPreview(0.95);
+        if ($("rmTsxCode") && window.RongRemotion) {
+          $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+        }
       })
     );
   }
@@ -1750,7 +1983,7 @@
   function drawRemotionStaticPreview(progress = 0.95) {
     const canvas = $("rmCanvas");
     if (!canvas || !window.RongRemotion) return;
-    window.RongRemotion.renderFrame(canvas.getContext("2d"), canvas.width, canvas.height, state.remotionCfg, progress);
+    window.RongRemotion.renderFrame(canvas.getContext("2d"), canvas.width, canvas.height, getRemotionRenderCfg(), progress);
   }
 
   function playRemotionPreview() {
@@ -1760,10 +1993,11 @@
     const durMs = Math.max(2000, Number(state.remotionCfg.durationSec || 5) * 1000);
     const start = performance.now();
     const ctx = canvas.getContext("2d");
+    const renderCfg = getRemotionRenderCfg();
 
     const tick = (now) => {
       const p = Math.min(1, (now - start) / durMs);
-      window.RongRemotion.renderFrame(ctx, canvas.width, canvas.height, state.remotionCfg, p);
+      window.RongRemotion.renderFrame(ctx, canvas.width, canvas.height, renderCfg, p);
       if (p < 1) {
         state.rmRafId = requestAnimationFrame(tick);
       } else {
@@ -1810,7 +2044,7 @@
     btn.disabled = true;
     status.textContent = `🎥 正在即時錄製 ${dur} 秒動畫短片（.webm）...請保持此分頁在前景`;
     try {
-      const blob = await window.RongRemotion.recordCanvasToWebm(canvas, state.remotionCfg, dur, 30);
+      const blob = await window.RongRemotion.recordCanvasToWebm(canvas, getRemotionRenderCfg(), dur, 30);
       const fname = `remotion_${state.remotionCfg.template}_${Date.now()}.webm`;
       if (bindToShot) {
         const cur = getCurrentTopic();
@@ -2588,6 +2822,19 @@
     $("btnAiGenerateScript").addEventListener("click", () => runAiScript("full"));
     $("btnConciseScript").addEventListener("click", () => runAiScript("concise"));
     $("btnRewriteHook").addEventListener("click", () => runAiScript("hook"));
+    $("btnClearScript").addEventListener("click", async () => {
+      const cur = getCurrentTopic();
+      if (!cur) return;
+      cur.script = "";
+      $("tdScriptInput").value = "";
+      state.ttsTopicId = null;
+      state.ttsSegments = [];
+      if (cur.status === "script_ready") cur.status = "todo";
+      updateDurationEst("");
+      await persistCurrentTopic(true);
+      renderTopics();
+      toast("✓ 已清空本選題口播腳本！");
+    });
     $("btnGoStudio").addEventListener("click", async () => {
       await persistCurrentTopic(true);
       switchPage("studio");
@@ -2703,6 +2950,86 @@
     $("btnRmPlay").addEventListener("click", playRemotionPreview);
     $("btnRmRecordBind").addEventListener("click", () => recordAndBindRemotion(true));
     $("btnRmDownloadWebm").addEventListener("click", () => recordAndBindRemotion(false));
+
+    // Remotion visual style recognition & CRUD
+    $("rmStyleExtractInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const uploaded = await storeLocalBrowserFile(file, "images");
+      await extractRemotionStyleFromImage(uploaded.file_url);
+      e.target.value = "";
+    });
+    $("btnRmNewStyle").addEventListener("click", async () => {
+      const base = getActiveRemotionStyle();
+      const ns = {
+        ...base,
+        id: "rm_style_" + Date.now(),
+        name: "✨ 自訂 Remotion 風格",
+        ref_image: "",
+      };
+      state.remotionStyles.unshift(ns);
+      state.activeRemotionStyleId = ns.id;
+      await saveState();
+      renderRemotionStylesUI();
+      drawRemotionStaticPreview(0.95);
+      if ($("rmTsxCode") && window.RongRemotion) {
+        $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+      }
+      toast("已新建自訂風格，調整配色與圓角後點「💾 儲存風格」即可！");
+    });
+    const rmStyleFieldMap = [
+      ["rmStyleName", "name", "input"],
+      ["rmStyleGrid", "grid_style", "change"],
+      ["rmStyleRadius", "corner_radius", "change"],
+      ["rmColBgStart", "bg_start", "input"],
+      ["rmColBgEnd", "bg_end", "input"],
+      ["rmColCardBg", "card_bg", "input"],
+      ["rmColCardBorder", "card_border", "input"],
+      ["rmColAccent", "accent", "input"],
+      ["rmColHighlight", "highlight", "input"],
+      ["rmColText", "text_primary", "input"],
+      ["rmColMuted", "text_muted", "input"],
+    ];
+    for (const [elId, field, evt] of rmStyleFieldMap) {
+      const el = $(elId);
+      if (!el) continue;
+      el.addEventListener(evt, () => {
+        const active = getActiveRemotionStyle();
+        active[field] = field === "corner_radius" ? Number(el.value || 16) : el.value;
+        if (field === "name") {
+          const activeChip = document.querySelector(`#rmStyleChips [data-rmstyle="${active.id}"]`);
+          if (activeChip) activeChip.textContent = el.value || "未命名風格";
+        }
+        drawRemotionStaticPreview(0.95);
+        if ($("rmTsxCode") && window.RongRemotion) {
+          $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+        }
+      });
+    }
+    $("btnRmSaveStyle").addEventListener("click", async () => {
+      await saveState();
+      renderRemotionStylesUI();
+      toast("✓ 已儲存此 Remotion 視覺風格！");
+    });
+    $("btnRmDelStyle").addEventListener("click", async () => {
+      if (state.remotionStyles.length <= 1) {
+        return toast("至少需保留 1 套 Remotion 風格");
+      }
+      const cur = getActiveRemotionStyle();
+      state.remotionStyles = state.remotionStyles.filter((s) => s.id !== cur.id);
+      state.activeRemotionStyleId = state.remotionStyles[0].id;
+      await saveState();
+      renderRemotionStylesUI();
+      drawRemotionStaticPreview(0.95);
+      if ($("rmTsxCode") && window.RongRemotion) {
+        $("rmTsxCode").value = window.RongRemotion.generateRemotionTsx(getRemotionRenderCfg());
+      }
+      toast("已刪除該 Remotion 風格");
+    });
+    $("rmStyleRefThumb").addEventListener("click", () => {
+      const active = getActiveRemotionStyle();
+      if (active?.ref_image) openLightbox(active.ref_image, `${active.name} 參考截圖`, "remotion_style_ref.png");
+    });
     $("btnCopyRmTsx").addEventListener("click", async () => {
       await navigator.clipboard.writeText($("rmTsxCode").value);
       toast("✓ 已複製標準 Remotion React (.tsx) 程式碼！");
@@ -2939,6 +3266,8 @@
         memory: state.memory,
         clonedVoices: state.clonedVoices,
         remotionCfg: state.remotionCfg,
+        remotionStyles: state.remotionStyles,
+        activeRemotionStyleId: state.activeRemotionStyleId,
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -2960,6 +3289,10 @@
         if (parsed.memory) state.memory = parsed.memory;
         if (Array.isArray(parsed.clonedVoices)) state.clonedVoices = parsed.clonedVoices;
         if (parsed.remotionCfg) state.remotionCfg = parsed.remotionCfg;
+        if (Array.isArray(parsed.remotionStyles) && parsed.remotionStyles.length) {
+          state.remotionStyles = parsed.remotionStyles;
+        }
+        if (parsed.activeRemotionStyleId) state.activeRemotionStyleId = parsed.activeRemotionStyleId;
         if (state.topics.length) state.selectedTopicId = state.topics[0].id;
         await saveState();
         syncSettingsUI();
